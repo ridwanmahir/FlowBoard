@@ -1,0 +1,22 @@
+# .NET
+bin/
+obj/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.vs/
+.vscode/
+
+# Angular / Node
+node_modules/
+dist/
+.angular/
+.npm
+.eslintcache
+
+# Environment & Secrets
+appsettings.Development.json
+appsettings.json
+.env
+*.log
