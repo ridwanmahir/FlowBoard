@@ -1,6 +1,6 @@
 # FlowBoard — Team Task Manager with SignalR
 
-FlowBoard is a Trello-style portfolio project built with **ASP.NET Core 8 Web API**, **Entity Framework Core**, **PostgreSQL**, **JWT Authentication**, **SignalR WebSockets**, **Angular**, **Bootstrap 5**, and **RxJS**.
+FlowBoard is a Trello-style portfolio project built with **ASP.NET Core 11 Web API** (requires the .NET 11 SDK), **Entity Framework Core**, **PostgreSQL**, **JWT Authentication**, **SignalR WebSockets**, **Angular**, **Bootstrap 5**, and **RxJS**.
 
 ## Features
 
@@ -14,7 +14,7 @@ FlowBoard is a Trello-style portfolio project built with **ASP.NET Core 8 Web AP
 
 ## Tech Stack
 
-- **Backend:** ASP.NET Core 8 Web API, EF Core, Npgsql (PostgreSQL), SignalR, JWT.
+- **Backend:** ASP.NET Core 11 Web API, EF Core, Npgsql (PostgreSQL), SignalR, JWT.
 - **Frontend:** Angular, Bootstrap 5, RxJS, Angular CDK Drag & Drop.
 
 ## Getting Started
@@ -38,6 +38,7 @@ Ensure PostgreSQL is running locally and update the connection string in `backen
 cd backend/FlowBoard.Api
 dotnet run
 ```
+The API listens on `http://localhost:5000` (Swagger at `/swagger` in Development). The frontend is configured to call this address, so keep the backend on port 5000.
 
 ### 3. Run Frontend
 ```bash
@@ -45,6 +46,7 @@ cd frontend
 npm install
 npm start
 ```
+Open `http://localhost:4200` in your browser.
 
 ## Demo Credentials
 
