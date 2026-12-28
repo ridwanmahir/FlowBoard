@@ -68,15 +68,15 @@ import { initials, relativeTime } from '../../shared/format';
 
         <ng-container *ngIf="data.totalBoards > 0">
           <!-- Stat cards -->
-          <div class="row g-3 mb-4" aria-label="Key numbers">
-            <div class="col-6 col-lg-2" *ngFor="let stat of stats">
+          <div class="row g-3 mb-4">
+            <div class="col-6 col-md-4 col-lg-2" *ngFor="let stat of stats">
               <div class="stat-card" [ngClass]="stat.kind">
                 <div class="stat-value">{{ stat.value }}</div>
                 <div class="stat-label">{{ stat.label }}</div>
                 <div class="stat-hint">{{ stat.hint }}</div>
               </div>
             </div>
-            <div class="col-12 col-lg-2">
+            <div class="col-12 col-md-4 col-lg-2">
               <div class="stat-card stat-donut">
                 <div class="donut-wrap">
                 <svg viewBox="0 0 80 80" class="donut" role="img"
@@ -88,6 +88,7 @@ import { initials, relativeTime } from '../../shared/format';
                 <div class="donut-center">{{ data.completionPercent }}%</div>
                 </div>
                 <div class="stat-label">Completed</div>
+                <div class="stat-hint">{{ data.completedTasks }} of {{ data.totalTasks }} tasks</div>
               </div>
             </div>
           </div>
@@ -127,15 +128,15 @@ import { initials, relativeTime } from '../../shared/format';
                 </p>
                 <ul class="dash-list" *ngIf="data.upcoming.length">
                   <li *ngFor="let task of data.upcoming">
-                    <span class="chip" [ngClass]="priorityClass(task.priority)">{{ priorityName(task.priority) }}</span>
-                    <span class="flex-grow-1">
+                    <span class="chip flex-none" [ngClass]="priorityClass(task.priority)">{{ priorityName(task.priority) }}</span>
+                    <span class="flex-grow-1 dash-flex-min">
                       <a [routerLink]="['/boards', task.boardId]" class="fw-semibold text-decoration-none">{{ task.title }}</a>
                       <span class="small text-muted d-block">
                         {{ task.boardTitle }} · {{ task.listTitle }}
                         <span *ngIf="task.assignees.length">· {{ task.assignees.join(', ') }}</span>
                       </span>
                     </span>
-                    <span class="chip chip-due" [class.overdue]="task.isOverdue"
+                    <span class="chip chip-due flex-none" [class.overdue]="task.isOverdue"
                           [title]="'Due ' + (task.dueDate | date:'fullDate')">
                       {{ task.isOverdue ? 'Overdue · ' : '' }}{{ task.dueDate | date:'MMM d' }}
                     </span>
@@ -151,7 +152,7 @@ import { initials, relativeTime } from '../../shared/format';
                 <div *ngFor="let row of data.byStatus" class="bar-row">
                   <span class="bar-label" [title]="row.label">{{ row.label }}</span>
                   <div class="bar-track"><div class="bar-fill bar-status" [style.width.%]="barWidth(row.count, maxStatus)"></div></div>
-                  <span class="bar-count">{{ row.count }}</span>
+                  <span class="bar-count">{{ row.count }} <small class="text-muted">({{ percentOf(row.count) }}%)</small></span>
                 </div>
                 <p *ngIf="data.byStatus.length === 0" class="empty-note mb-0">No lists yet.</p>
 
@@ -159,7 +160,7 @@ import { initials, relativeTime } from '../../shared/format';
                 <div *ngFor="let row of data.byPriority" class="bar-row">
                   <span class="bar-label">{{ row.label }}</span>
                   <div class="bar-track"><div class="bar-fill" [ngClass]="'bar-' + row.label.toLowerCase()" [style.width.%]="barWidth(row.count, maxPriority)"></div></div>
-                  <span class="bar-count">{{ row.count }}</span>
+                  <span class="bar-count">{{ row.count }} <small class="text-muted">({{ percentOf(row.count) }}%)</small></span>
                 </div>
               </div>
 
@@ -175,14 +176,14 @@ import { initials, relativeTime } from '../../shared/format';
                       <img *ngIf="person.avatarUrl" [src]="person.avatarUrl" [alt]="person.fullName">
                       <span *ngIf="!person.avatarUrl" aria-hidden="true">{{ initials(person.fullName) }}</span>
                     </span>
-                    <span class="flex-grow-1">
+                    <span class="flex-grow-1 dash-flex-min">
                       <span class="fw-semibold d-block">{{ person.fullName }}</span>
                       <span class="small text-muted">
                         {{ person.openTasks }} open · {{ person.completedTasks }} done
                         <span *ngIf="person.overdueTasks" class="text-danger fw-semibold">· {{ person.overdueTasks }} overdue</span>
                       </span>
                     </span>
-                    <span class="chip chip-due">{{ person.openTasks + person.completedTasks }} total</span>
+                    <span class="chip chip-due flex-none">{{ person.openTasks + person.completedTasks }} total</span>
                   </li>
                 </ul>
               </div>
@@ -199,7 +200,7 @@ import { initials, relativeTime } from '../../shared/format';
                       <img *ngIf="act.userAvatarUrl" [src]="act.userAvatarUrl" [alt]="act.userFullName">
                       <span *ngIf="!act.userAvatarUrl" aria-hidden="true">{{ initials(act.userFullName) }}</span>
                     </span>
-                    <span class="flex-grow-1">
+                    <span class="flex-grow-1 dash-flex-min">
                       <span class="small">
                         <strong>{{ act.userFullName }}</strong> {{ act.details }}
                       </span>
@@ -295,6 +296,11 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   get maxPriority(): number {
     return Math.max(1, ...(this.data?.byPriority.map(r => r.count) ?? [1]));
+  }
+
+  percentOf(count: number): number {
+    const total = this.data?.totalTasks ?? 0;
+    return total === 0 ? 0 : Math.round(100 * count / total);
   }
 
   barWidth(count: number, max: number): number {

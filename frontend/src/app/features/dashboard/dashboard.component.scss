@@ -58,7 +58,7 @@
 .bar-high { background: #f59e0b; }
 .bar-medium { background: #0ea5e9; }
 .bar-low { background: #94a3b8; }
-.bar-count { width: 34px; flex: none; text-align: right; font-weight: 800; }
+.bar-count { width: 74px; font-variant-numeric: tabular-nums; flex: none; text-align: right; font-weight: 800; }
 .dash-list { list-style: none; margin: 0; padding: 0; }
 .dash-list li {
   display: flex; align-items: center; gap: .7rem;
@@ -75,3 +75,5 @@
   .dash-panel { padding: 1rem; }
   .stat-value { font-size: 1.6rem; }
 }
+.dash-flex-min { min-width: 0; overflow-wrap: anywhere; }
+.stat-value { font-variant-numeric: tabular-nums; }

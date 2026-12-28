@@ -32,9 +32,9 @@ import { Board } from '../../core/models/models';
           <h1 class="h3 fw-bold mb-1">My Boards</h1>
           <p class="text-muted mb-0">Pick a board to open it, or create a new one for your team.</p>
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex flex-wrap gap-2">
           <a routerLink="/dashboard" class="btn btn-outline-primary fw-semibold">View live dashboard</a>
-          <button class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#createBoardModal">
+          <button class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#createBoardModal" [disabled]="!bootstrapReady">
             + Create new board
           </button>
         </div>
@@ -59,7 +59,7 @@ import { Board } from '../../core/models/models';
       <div *ngIf="!loading && boards.length === 0 && !errorMessage" class="text-center py-5 bg-white rounded-4 shadow-sm border">
         <h2 class="h5 fw-bold">No boards yet</h2>
         <p class="text-muted">Create your first board to start organising tasks with your team.</p>
-        <button class="btn btn-primary mt-1" data-bs-toggle="modal" data-bs-target="#createBoardModal">Create your first board</button>
+        <button class="btn btn-primary mt-1" data-bs-toggle="modal" data-bs-target="#createBoardModal" [disabled]="!bootstrapReady">Create your first board</button>
       </div>
 
       <div *ngIf="!loading && boards.length > 0 && filteredBoards.length === 0" class="empty-note py-4">
@@ -68,8 +68,8 @@ import { Board } from '../../core/models/models';
 
       <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4" *ngIf="!loading && filteredBoards.length > 0">
         <div class="col" *ngFor="let board of filteredBoards">
-          <button type="button" class="board-tile p-4 d-flex flex-column justify-content-between"
-                  [style.background]="'linear-gradient(140deg, ' + (board.backgroundColor || '#4f46e5') + ', rgba(2,6,23,.55))'"
+          <button type="button" class="board-tile p-4 d-flex flex-column justify-content-between h-100"
+                  [style.background]="'linear-gradient(140deg, ' + (board.backgroundColor || '#4f46e5') + ' 0%, #0f172a 135%)'"
                   [routerLink]="['/boards', board.id]"
                   [attr.aria-label]="'Open board ' + board.title">
             <span>
@@ -97,7 +97,7 @@ import { Board } from '../../core/models/models';
             <div class="mb-3">
               <label class="form-label fw-semibold" for="new-board-title">Board name <span class="text-danger" aria-hidden="true">*</span></label>
               <input id="new-board-title" type="text" class="form-control" [(ngModel)]="newBoardTitle"
-                     placeholder="e.g. Q1 Product Launch" maxlength="100">
+                     placeholder="e.g. Q1 Product Launch" maxlength="100" (keydown.enter)="createBoard()">
             </div>
             <div class="mb-3">
               <label class="form-label fw-semibold" for="new-board-desc">Description <span class="text-muted fw-normal">(optional)</span></label>
@@ -109,7 +109,7 @@ import { Board } from '../../core/models/models';
               <div class="d-flex flex-wrap gap-2" role="group" aria-labelledby="board-color-label">
                 <button type="button" *ngFor="let color of colors" class="color-swatch"
                         [style.background-color]="color" [attr.aria-pressed]="newBoardColor === color"
-                        [attr.aria-label]="'Use board colour ' + color" [title]="color"
+                        [attr.aria-label]="'Use board colour ' + colorName(color)" [title]="colorName(color)"
                         (click)="newBoardColor = color"></button>
               </div>
             </div>
@@ -127,6 +127,7 @@ import { Board } from '../../core/models/models';
   `
 })
 export class BoardListComponent implements OnInit {
+  bootstrapReady = false;
   boards: Board[] = [];
   loading = true;
   creating = false;
@@ -137,6 +138,11 @@ export class BoardListComponent implements OnInit {
   newBoardDesc = '';
   newBoardColor = '#4f46e5';
   colors = ['#4f46e5', '#0079bf', '#0f766e', '#b45309', '#be123c', '#7c3aed', '#334155'];
+  private colorNames: Record<string, string> = {
+    '#4f46e5': 'Indigo', '#0079bf': 'Blue', '#0f766e': 'Teal', '#b45309': 'Amber',
+    '#be123c': 'Rose', '#7c3aed': 'Violet', '#334155': 'Slate'
+  };
+  colorName(color: string): string { return this.colorNames[color] ?? color; }
 
   constructor(public authService: AuthService, private boardService: BoardService, private router: Router) {}
 
@@ -147,7 +153,7 @@ export class BoardListComponent implements OnInit {
       b.title.toLowerCase().includes(q) || (b.description || '').toLowerCase().includes(q));
   }
 
-  ngOnInit(): void { void loadBootstrap(); this.loadBoards(); }
+  ngOnInit(): void { loadBootstrap().then(() => this.bootstrapReady = true).catch(() => this.errorMessage = 'Some page panels could not load. Refresh the page to try again.'); this.loadBoards(); }
 
   loadBoards() {
     this.loading = true; this.errorMessage = '';

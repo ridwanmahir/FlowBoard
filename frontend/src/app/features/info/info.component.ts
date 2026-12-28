@@ -81,11 +81,11 @@ interface Page {
       </section>
 
       <nav class="info-crosslinks" aria-label="More information">
-        <a routerLink="/about" [class.active]="key === 'about'">About</a>
-        <a routerLink="/contact" [class.active]="key === 'contact'">Contact</a>
-        <a routerLink="/privacy" [class.active]="key === 'privacy'">Privacy Policy</a>
-        <a routerLink="/terms" [class.active]="key === 'terms'">Terms of Service</a>
-        <a routerLink="/cookies" [class.active]="key === 'cookies'">Cookie Policy</a>
+        <a routerLink="/about" [class.active]="key === 'about'" [attr.aria-current]="key === 'about' ? 'page' : null">About</a>
+        <a routerLink="/contact" [class.active]="key === 'contact'" [attr.aria-current]="key === 'contact' ? 'page' : null">Contact</a>
+        <a routerLink="/privacy" [class.active]="key === 'privacy'" [attr.aria-current]="key === 'privacy' ? 'page' : null">Privacy Policy</a>
+        <a routerLink="/terms" [class.active]="key === 'terms'" [attr.aria-current]="key === 'terms' ? 'page' : null">Terms of Service</a>
+        <a routerLink="/cookies" [class.active]="key === 'cookies'" [attr.aria-current]="key === 'cookies' ? 'page' : null">Cookie Policy</a>
       </nav>
     </main>
   `

@@ -21,7 +21,7 @@ import { Subscription } from 'rxjs';
       <p class="text-muted mt-2">Loading board…</p>
     </div>
 
-    <div *ngIf="!loading && loadError" class="container my-5">
+    <div *ngIf="!loading && loadError && !board" class="container my-5">
       <div class="alert alert-danger" role="alert">{{ loadError }}</div>
       <div class="d-flex gap-2">
         <button class="btn btn-primary" (click)="loadBoard()">Retry</button>
@@ -38,6 +38,10 @@ import { Subscription } from 'rxjs';
           <h1 class="h5 text-white fw-bold mb-0 text-truncate board-title" [title]="board.title">{{ board.title }}</h1>
           <span class="badge badge-glass">{{ board.lists.length }} {{ board.lists.length === 1 ? 'list' : 'lists' }}</span>
           <span *ngIf="!canEdit" class="badge bg-warning text-dark" title="You have view-only access to this board">View only</span>
+          <span class="badge" [ngClass]="live ? 'bg-success' : 'bg-warning text-dark'"
+                [title]="live ? 'Connected — changes appear in real time' : 'Reconnecting to the live updates service'">
+            {{ live ? '● Live' : '● Reconnecting…' }}
+          </span>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
           <!-- Members avatars -->
@@ -52,26 +56,30 @@ import { Subscription } from 'rxjs';
               <span class="presence-dot" [class.online]="isOnline(m.userId)" aria-hidden="true"></span>
             </span>
             <span *ngIf="hiddenMemberCount > 0" class="avatar avatar-more" [title]="hiddenMemberNames" [attr.aria-label]="hiddenMemberCount + ' more members: ' + hiddenMemberNames">+{{ hiddenMemberCount }}</span>
-            <button *ngIf="canEdit" class="btn btn-sm btn-glass ms-2" data-bs-toggle="modal" data-bs-target="#inviteModal">+ Invite member</button>
+            <button *ngIf="canEdit" class="btn btn-sm btn-glass ms-2" data-bs-toggle="modal" data-bs-target="#inviteModal" [disabled]="!bootstrapReady" [disabled]="!bootstrapReady">+ Invite member</button>
           </div>
-          <button class="btn btn-sm btn-glass position-relative" data-bs-toggle="offcanvas" data-bs-target="#chatOffcanvas"
+          <button class="btn btn-sm btn-glass position-relative" data-bs-toggle="offcanvas" data-bs-target="#chatOffcanvas" data-bs-backdrop="false" data-bs-scroll="true" [disabled]="!bootstrapReady" data-bs-backdrop="false" data-bs-scroll="true" [disabled]="!bootstrapReady"
                   (click)="openChat()" aria-label="Open board chat">
             💬 Chat
             <span *ngIf="unreadChat > 0" class="chat-unread-badge" [attr.aria-label]="unreadChat + ' unread messages'">{{ unreadChat > 99 ? '99+' : unreadChat }}</span>
           </button>
-          <button class="btn btn-sm btn-glass" data-bs-toggle="offcanvas" data-bs-target="#activityOffcanvas" (click)="loadActivities()">Activity log</button>
+          <button class="btn btn-sm btn-glass" data-bs-toggle="offcanvas" data-bs-target="#activityOffcanvas" data-bs-backdrop="false" data-bs-scroll="true" [disabled]="!bootstrapReady" data-bs-backdrop="false" data-bs-scroll="true" [disabled]="!bootstrapReady" (click)="loadActivities()">Board activity</button>
           <button class="btn btn-sm btn-ghost-light" (click)="logout()">Log out</button>
         </div>
       </header>
 
       <!-- Board Lists Area -->
       <main class="board-canvas" aria-label="Board lists">
+        <div *ngIf="board.lists.length === 0" class="empty-board">
+          <h2 class="h5 fw-bold">No lists yet</h2>
+          <p class="mb-0">{{ canEdit ? 'Create your first list — for example “To Do”, “Doing” and “Done” — to start organising cards.' : 'This board has no lists yet. You have view-only access, so ask an editor to add the first list.' }}</p>
+        </div>
         <section *ngFor="let list of board.lists" class="list-column" [attr.aria-label]="'List: ' + list.title">
           <div class="list-head">
             <h2 class="h6 fw-bold mb-0 text-dark text-truncate" [title]="list.title">{{ list.title }}</h2>
             <span class="list-count" [attr.aria-label]="list.cards.length + ' cards'">{{ list.cards.length }}</span>
             <div class="dropdown ms-auto" *ngIf="canEdit">
-              <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false"
+              <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" [disabled]="!bootstrapReady" [disabled]="!bootstrapReady"
                       [attr.aria-label]="'Options for list ' + list.title" [title]="'Options for list ' + list.title">⋯</button>
               <ul class="dropdown-menu dropdown-menu-end">
                 <li><button class="dropdown-item text-danger small" (click)="deleteList(list)">Delete list “{{ list.title }}”</button></li>
@@ -87,17 +95,17 @@ import { Subscription } from 'rxjs';
                (cdkDropListDropped)="dropCard($event, list.id)">
             <article *ngFor="let card of list.cards" class="card-item" cdkDrag [cdkDragDisabled]="!canEdit"
                      tabindex="0" role="button" [attr.aria-label]="'Open card ' + card.title"
-                     (click)="openCardDetail(card)" (keydown.enter)="openCardDetail(card)">
+                     (click)="openCardDetail(card)" (keydown.enter)="openCardDetail(card)" (keydown.space)="$event.preventDefault(); openCardDetail(card)">
               <div class="d-flex justify-content-between align-items-start mb-1">
                 <span class="fw-semibold text-dark small">{{ card.title }}</span>
-                <span class="chip" [ngClass]="{
+                <span class="chip flex-none" [ngClass]="{
                   'bg-danger text-white': card.priority === 3,
                   'bg-warning text-dark': card.priority === 2,
                   'bg-info text-dark': card.priority === 1,
                   'bg-secondary text-white': card.priority === 0
                 }" [title]="'Priority: ' + getPriorityName(card.priority)">{{ getPriorityName(card.priority) }}</span>
               </div>
-              <p *ngIf="card.description" class="text-muted small text-truncate mb-2">{{ card.description }}</p>
+              <p *ngIf="card.description" class="text-muted small text-truncate mb-2" [title]="card.description">{{ card.description }}</p>
               <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mt-1">
                 <div class="d-flex flex-wrap gap-1">
                   <span *ngFor="let lbl of card.labels" class="chip chip-label text-white" [style.background-color]="lbl.color" [title]="lbl.name">{{ lbl.name }}</span>
@@ -105,13 +113,14 @@ import { Subscription } from 'rxjs';
                 <div class="d-flex align-items-center gap-2">
                   <span *ngIf="card.checklistTotalCount > 0" class="chip chip-due" title="Checklist progress">☑ {{ card.checklistCompletedCount }}/{{ card.checklistTotalCount }}</span>
                   <span *ngIf="card.commentsCount > 0" class="chip chip-due" [title]="card.commentsCount + ' comments'">💬 {{ card.commentsCount }}</span>
-                  <span *ngIf="card.dueDate" class="chip chip-due" [ngClass]="dueClass(card.dueDate)"
-                        [title]="'Due ' + (card.dueDate | date:'mediumDate')">📅 {{ card.dueDate | date:'MMM d' }}</span>
-                  <span *ngFor="let a of card.assignees" class="avatar avatar-sm" role="img"
+                  <span *ngIf="card.dueDate" class="chip chip-due flex-none" [ngClass]="dueClass(card.dueDate)"
+                        [title]="'Due ' + (card.dueDate | date:'fullDate')">📅 {{ dueLabel(card.dueDate) }}</span>
+                  <span *ngFor="let a of card.assignees.slice(0, 3)" class="avatar avatar-sm" aria-hidden="true"
                         [title]="'Assigned to ' + a.fullName" [attr.aria-label]="'Assigned to ' + a.fullName">
                     <img *ngIf="a.avatarUrl" [src]="a.avatarUrl" [alt]="a.fullName">
                     <span *ngIf="!a.avatarUrl" aria-hidden="true">{{ initials(a.fullName) }}</span>
                   </span>
+                  <span *ngIf="card.assignees.length > 3" class="avatar avatar-sm avatar-more" aria-hidden="true">+{{ card.assignees.length - 3 }}</span>
                 </div>
               </div>
             </article>
@@ -151,13 +160,15 @@ import { Subscription } from 'rxjs';
       </main>
     </div>
 
-    <div *ngIf="toast" class="fb-toast" [ngClass]="toast.kind === 'error' ? 'bg-danger text-white' : 'bg-success text-white'" role="status" aria-live="polite">
+    <div *ngIf="toast" class="fb-toast" [ngClass]="toast.kind === 'error' ? 'bg-danger text-white' : 'bg-success text-white'"
+         [attr.role]="toast.kind === 'error' ? 'alert' : 'status'" aria-live="polite"
+         (mouseenter)="pauseToast()" (mouseleave)="resumeToast()" (focusin)="pauseToast()" (focusout)="resumeToast()">
       <span>{{ toast.text }}</span>
       <button type="button" class="btn-close btn-close-white ms-auto" aria-label="Dismiss message" (click)="toast = null"></button>
     </div>
 
     <!-- Card Detail Modal -->
-    <div class="modal fade" id="cardDetailModal" tabindex="-1" *ngIf="selectedCard">
+    <div class="modal fade" id="cardDetailModal" tabindex="-1" aria-labelledby="card-title" *ngIf="selectedCard">
       <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
@@ -174,14 +185,25 @@ import { Subscription } from 'rxjs';
                 <div class="mb-3">
                   <label class="form-label fw-semibold small text-muted" for="card-desc">Description</label>
                   <textarea id="card-desc" class="form-control" [(ngModel)]="selectedCard.description" rows="3" [disabled]="!canEdit"
-                            placeholder="Add more detail about this card…"></textarea>
-                  <button *ngIf="canEdit" class="btn btn-sm btn-primary mt-2" (click)="updateCardDetails()">Save description</button>
+                            placeholder="Add more detail about this card… (saves when you click away)" (change)="updateCardDetails()"></textarea>
+                  <div class="d-flex align-items-center gap-2 mt-2">
+                    <button *ngIf="canEdit" class="btn btn-sm btn-primary" (click)="updateCardDetails()">Save description</button>
+                    <small *ngIf="cardSavedNote" class="text-success fw-semibold" aria-live="polite">{{ cardSavedNote }}</small>
+                  </div>
                 </div>
 
                 <!-- Comments Section -->
                 <div class="mt-4">
                   <h3 class="h6 fw-bold">Comments</h3>
-                  <div *ngIf="cardComments.length === 0" class="empty-note mb-3">No comments yet. Start the conversation below.</div>
+                  <div *ngIf="commentsLoading" class="text-center py-3" role="status">
+                    <div class="spinner-border spinner-border-sm text-primary"></div>
+                    <p class="text-muted small mt-2 mb-0">Loading comments…</p>
+                  </div>
+                  <div *ngIf="commentsError" class="alert alert-danger py-2" role="alert">
+                    {{ commentsError }}
+                    <button class="btn btn-sm btn-outline-danger ms-2" (click)="retryComments()">Retry</button>
+                  </div>
+                  <div *ngIf="!commentsLoading && !commentsError && cardComments.length === 0" class="empty-note mb-3">No comments yet. Start the conversation below.</div>
                   <div class="comment-list chat-scroll">
                     <div *ngFor="let comment of cardComments" class="chat-row" [class.own]="isOwn(comment.userId)">
                       <span class="avatar avatar-sm" aria-hidden="true">
@@ -211,7 +233,14 @@ import { Subscription } from 'rxjs';
                 </div>
               </div>
 
-              <div class="col-md-4 border-start">
+              <div class="col-md-4 card-sidebar">
+                <div class="mb-3" *ngIf="canEdit">
+                  <label class="form-label fw-semibold small text-muted" for="card-move">Move card to list</label>
+                  <select id="card-move" class="form-select form-select-sm" (change)="moveSelectedCard($any($event.target).value)">
+                    <option value="">Choose a list…</option>
+                    <option *ngFor="let l of board!.lists" [value]="l.id">{{ l.title }}</option>
+                  </select>
+                </div>
                 <div class="mb-3">
                   <label class="form-label fw-semibold small text-muted" for="card-priority">Priority</label>
                   <select id="card-priority" class="form-select form-select-sm" [(ngModel)]="selectedCard.priority" [disabled]="!canEdit" (change)="updateCardDetails()">
@@ -229,7 +258,7 @@ import { Subscription } from 'rxjs';
 
                 <div class="mb-3">
                   <label class="form-label fw-semibold small text-muted">Assignees</label>
-                  <div class="d-flex flex-column gap-1">
+                  <div class="d-flex flex-column gap-1 assignee-list">
                     <div *ngFor="let m of board!.members" class="form-check">
                       <input class="form-check-input" type="checkbox" [id]="'assignee-' + m.userId" [disabled]="!canEdit" [checked]="isAssigned(m.userId)" (change)="toggleAssignee(m.userId)">
                       <label class="form-check-label small" [for]="'assignee-' + m.userId">{{ m.fullName }} <span class="text-muted">({{ roleName(m.role) }})</span></label>
@@ -250,17 +279,17 @@ import { Subscription } from 'rxjs';
     </div>
 
     <!-- Invite Modal -->
-    <div class="modal fade" id="inviteModal" tabindex="-1">
+    <div class="modal fade" id="inviteModal" tabindex="-1" aria-labelledby="inviteTitle">
       <div class="modal-dialog">
         <div class="modal-content">
           <div class="modal-header">
-            <h2 class="modal-title h5 fw-bold">Invite a member to this board</h2>
+            <h2 class="modal-title h5 fw-bold" id="inviteTitle">Invite a member to this board</h2>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
             <div class="mb-3">
               <label class="form-label fw-semibold" for="invite-email">Teammate's email address</label>
-              <input id="invite-email" type="email" class="form-control" [(ngModel)]="inviteEmail" placeholder="teammate@gmail.com">
+              <input id="invite-email" type="email" class="form-control" [(ngModel)]="inviteEmail" placeholder="teammate@gmail.com" autocomplete="email" (keydown.enter)="inviteMember()">
               <div class="form-text">They must already have a FlowBoard account with this email.</div>
               <div *ngIf="inviteError" class="alert alert-danger py-2 mt-2" role="alert">{{ inviteError }}</div>
             </div>
@@ -377,7 +406,15 @@ import { Subscription } from 'rxjs';
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
       </div>
       <div class="offcanvas-body">
-        <div *ngIf="activities.length === 0" class="empty-note">No activity recorded yet. Changes to this board will appear here.</div>
+          <div *ngIf="activitiesLoading" class="text-center py-4" role="status">
+            <div class="spinner-border spinner-border-sm text-primary"></div>
+            <p class="text-muted small mt-2 mb-0">Loading activity…</p>
+          </div>
+          <div *ngIf="activitiesError" class="alert alert-danger py-2" role="alert">
+            {{ activitiesError }}
+            <button class="btn btn-sm btn-outline-danger ms-2" (click)="loadActivities()">Retry</button>
+          </div>
+          <div *ngIf="!activitiesLoading && !activitiesError && activities.length === 0" class="empty-note">No activity recorded yet. Changes to this board will appear here.</div>
         <div *ngFor="let act of activities" class="d-flex gap-2 mb-3 border-bottom pb-2">
           <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
                style="width: 28px; height: 28px; font-size: 11px;">
@@ -386,7 +423,7 @@ import { Subscription } from 'rxjs';
           <div>
             <span class="fw-semibold small text-dark">{{ act.userFullName }}</span>
             <p class="small text-muted mb-0">{{ act.details }}</p>
-            <small class="text-muted" style="font-size: 10px;" [title]="act.createdAt | date:'medium'">{{ relativeTime(act.createdAt) }}</small>
+            <small class="text-muted" style="font-size: 12px;" [title]="act.createdAt | date:'medium'">{{ relativeTime(act.createdAt) }}</small>
           </div>
         </div>
       </div>
@@ -443,8 +480,19 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     private signalRService: SignalRService
   ) {}
 
+  bootstrapReady = false;
+  live = false;
+  commentsLoading = false;
+  commentsError = '';
+  activitiesLoading = false;
+  activitiesError = '';
+  cardSavedNote = '';
+
   ngOnInit(): void {
-    void loadBootstrap();
+    loadBootstrap()
+      .then(() => this.bootstrapReady = true)
+      .catch(() => this.showToast('error', 'Some board panels could not load. Refresh the page to try again.'));
+    this.subs.add(this.signalRService.connected$.subscribe(c => this.live = c));
     this.boardId = this.route.snapshot.paramMap.get('id') || '';
     if (this.boardId) {
       this.loadBoard();
@@ -555,7 +603,7 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     if (!this.chatLoaded) this.loadChat();
     setTimeout(() => {
       this.scrollChatToBottom(true);
-      document.getElementById('chat-input')?.focus();
+      if (window.matchMedia('(pointer: fine)').matches) document.getElementById('chat-input')?.focus();
     }, 350);
     const panel = document.getElementById('chatOffcanvas');
     panel?.addEventListener('hidden.bs.offcanvas', () => { this.chatOpen = false; }, { once: true });
@@ -652,6 +700,15 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  dueLabel(dueDate: string): string {
+    const due = new Date(dueDate);
+    const sameYear = due.getFullYear() === new Date().getFullYear();
+    const text = due.toLocaleDateString(undefined,
+      sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+    const cls = this.dueClass(dueDate);
+    return cls === 'overdue' ? 'Overdue · ' + text : cls === 'soon' ? 'Due soon · ' + text : text;
+  }
+
   dueClass(dueDate: string): string {
     const due = new Date(dueDate).getTime();
     const now = Date.now();
@@ -660,9 +717,23 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     return '';
   }
 
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+
   private showToast(kind: 'success' | 'error', text: string) {
     this.toast = { kind, text };
-    setTimeout(() => { if (this.toast?.text === text) this.toast = null; }, 4500);
+    this.resumeToast();
+  }
+
+  pauseToast(): void {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = null;
+  }
+
+  resumeToast(): void {
+    this.pauseToast();
+    const text = this.toast?.text;
+    if (!text) return;
+    this.toastTimer = setTimeout(() => { if (this.toast?.text === text) this.toast = null; }, 6000);
   }
 
   private fail(action: string) {
@@ -689,6 +760,11 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.loading = false;
+        if (this.board) {
+          // Background refresh failed: keep the board, tell the user once.
+          this.showToast('error', 'Live refresh failed — showing the last loaded board.');
+          return;
+        }
         this.loadError = err.status === 403
           ? 'You are not a member of this board, so it cannot be opened.'
           : err.status === 0
@@ -760,15 +836,42 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
 
   openCardDetail(card: Card) {
     this.selectedCard = { ...card };
+    this.cardComments = [];
+    this.commentsError = '';
+    this.commentsLoading = true;
+    this.cardSavedNote = '';
     this.boardService.getComments(card.id).subscribe({
-      next: (comments) => this.cardComments = comments
+      next: (comments) => { this.cardComments = comments; this.commentsLoading = false; },
+      error: () => {
+        this.commentsLoading = false;
+        this.commentsError = 'Comments could not be loaded.';
+      }
     });
-    setTimeout(() => {
+    loadBootstrap().then(() => {
+      this.bootstrapReady = true;
       const modalEl = document.getElementById('cardDetailModal');
       if (modalEl) {
-        // @ts-ignore - Bootstrap JS bundle is loaded in main.ts
+        // @ts-ignore - Bootstrap JS bundle loaded lazily above
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
       }
+    }).catch(() => this.showToast('error', 'The card panel could not load. Refresh the page to try again.'));
+  }
+
+  retryComments(): void {
+    if (this.selectedCard) this.openCardDetail(this.selectedCard);
+  }
+
+  /** Keyboard-friendly alternative to drag-and-drop. */
+  moveSelectedCard(targetListId: string): void {
+    if (!this.selectedCard || !targetListId) return;
+    const list = this.board?.lists.find(l => l.id === targetListId);
+    const position = (list?.cards.length ?? 0) * 1000 + 1000;
+    this.boardService.moveCard(this.selectedCard.id, targetListId, position).subscribe({
+      next: () => {
+        this.cardSavedNote = 'Moved to “' + (list?.title ?? 'list') + '” ✓';
+        this.loadBoard();
+      },
+      error: this.fail('move this card')
     });
   }
 
@@ -780,7 +883,7 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
       priority: Number(this.selectedCard.priority),
       dueDate: this.selectedCard.dueDate
     }).subscribe({
-      next: () => { this.showToast('success', 'Card saved.'); this.loadBoard(); },
+      next: () => { this.cardSavedNote = 'Saved ✓'; this.loadBoard(); },
       error: this.fail('save this card')
     });
   }
@@ -856,9 +959,14 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
   }
 
   loadActivities() {
+    this.activitiesLoading = true;
+    this.activitiesError = '';
     this.boardService.getActivities(this.boardId).subscribe({
-      next: (acts) => this.activities = acts,
-      error: () => this.showToast('error', 'Board activity could not be loaded.')
+      next: (acts) => { this.activities = acts; this.activitiesLoading = false; },
+      error: () => {
+        this.activitiesLoading = false;
+        this.activitiesError = 'Board activity could not be loaded.';
+      }
     });
   }
 

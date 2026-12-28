@@ -28,10 +28,14 @@ import { AuthService } from '../core/services/auth.service';
           <nav class="col-6 col-md-2" aria-label="Product">
             <h2 class="fb-footer-heading">Product</h2>
             <ul class="fb-footer-links">
-              <li><a routerLink="/dashboard">Dashboard</a></li>
-              <li><a routerLink="/boards">My Boards</a></li>
-              <li><a routerLink="/login">Log in</a></li>
-              <li><a routerLink="/register">Create account</a></li>
+              <ng-container *ngIf="authService.isLoggedIn()">
+                <li><a routerLink="/dashboard">Dashboard</a></li>
+                <li><a routerLink="/boards">My Boards</a></li>
+              </ng-container>
+              <ng-container *ngIf="!authService.isLoggedIn()">
+                <li><a routerLink="/login">Log in</a></li>
+                <li><a routerLink="/register">Create account</a></li>
+              </ng-container>
             </ul>
           </nav>
           <nav class="col-6 col-md-3" aria-label="Company">
