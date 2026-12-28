@@ -8,5 +8,5 @@
 // secret, so committing the real value is safe. See README "Deployment".
 export const environment = {
   production: true,
-  apiBaseUrl: 'https://YOUR-BACKEND-HOST.example.com'
+  apiBaseUrl: 'https://flowboard-api-4mb9.onrender.com'
 };
