@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import * as signalR from '@microsoft/signalr';
-import { Subject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { AuthService } from './auth.service';
 import { BoardMessage, Comment } from '../models/models';
 
@@ -35,7 +35,7 @@ export class SignalRService {
   public chatMessage$ = new Subject<BoardMessage>();
   public chatTyping$ = new Subject<ChatTypingEvent>();
   public dashboardChanged$ = new Subject<void>();
-  public connected$ = new Subject<boolean>();
+  public connected$ = new BehaviorSubject<boolean>(false);
 
   constructor(private authService: AuthService) {}
 
@@ -43,9 +43,13 @@ export class SignalRService {
     const token = this.authService.token();
     if (!token) return Promise.reject(new Error('Not signed in'));
     if (this.hubConnection && this.connectionToken === token) {
-      return this.hubConnection.state === signalR.HubConnectionState.Connected
-        ? Promise.resolve()
-        : this.hubConnection.start().catch(() => undefined);
+      if (this.hubConnection.state === signalR.HubConnectionState.Connected) {
+        this.connected$.next(true);
+        return Promise.resolve();
+      }
+      return this.hubConnection.start()
+        .then(() => this.connected$.next(true))
+        .catch(() => undefined);
     }
     if (this.hubConnection) {
       void this.hubConnection.stop().catch(() => undefined);
