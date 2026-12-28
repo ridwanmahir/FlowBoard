@@ -42,6 +42,11 @@ namespace FlowBoard.Api.DTOs
         public string FullName { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string? AvatarUrl { get; set; }
+        public string AvatarColor { get; set; } = "#4f46e5";
+        public string? AvatarImage { get; set; }
+        public string? Bio { get; set; }
+        public string? JobTitle { get; set; }
+        public string? Location { get; set; }
         public BoardRole Role { get; set; }
         public DateTime JoinedAt { get; set; }
     }
@@ -148,6 +153,8 @@ namespace FlowBoard.Api.DTOs
         public Guid UserId { get; set; }
         public string UserFullName { get; set; } = string.Empty;
         public string? UserAvatarUrl { get; set; }
+        public string UserAvatarColor { get; set; } = "#4f46e5";
+        public string? UserAvatarImage { get; set; }
         public string Text { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }
     }
@@ -165,6 +172,8 @@ namespace FlowBoard.Api.DTOs
         public Guid UserId { get; set; }
         public string UserFullName { get; set; } = string.Empty;
         public string? UserAvatarUrl { get; set; }
+        public string UserAvatarColor { get; set; } = "#4f46e5";
+        public string? UserAvatarImage { get; set; }
         public string Action { get; set; } = string.Empty;
         public string Details { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }

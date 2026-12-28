@@ -40,5 +40,13 @@ namespace FlowBoard.Api.DTOs
         public string FullName { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string? AvatarUrl { get; set; }
+        public string AvatarColor { get; set; } = "#4f46e5";
+        public string? AvatarImage { get; set; }
+        public string? Bio { get; set; }
+        public string? JobTitle { get; set; }
+        public string? Location { get; set; }
+        // Included so the header/theme can apply immediately at login.
+        public string Theme { get; set; } = "system";
+        public string AccentColor { get; set; } = "#4f46e5";
     }
 }

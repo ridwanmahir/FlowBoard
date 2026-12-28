@@ -1,8 +1,7 @@
-.board-shell { height: 100dvh; min-height: 620px; display: flex; flex-direction: column; overflow: hidden; }
-.board-header { flex-wrap: wrap;
+.board-shell { flex: none; height: 100dvh; min-height: 620px; display: flex; flex-direction: column; overflow: hidden; }
+.board-header {
   position: sticky; top: 0; z-index: 20; flex: none;
-  background:rgba(2,6,23,.35);
-  backdrop-filter: blur(8px); padding: .65rem 1rem;
+  background:rgba(2,6,23,.45); padding: .65rem 1rem;
 }
 .board-canvas {
   flex: 1; overflow-x: auto; overflow-y: hidden;
@@ -11,30 +10,29 @@
 .list-column {
   width: 300px; flex: 0 0 300px; max-height: 100%;
   display: flex; flex-direction: column;
-  background: rgba(248, 250, 252, .97); border-radius: 16px;
+  background: var(--fb-list-bg); color: var(--fb-ink); border-radius: 16px;
   box-shadow:0 10px 26px rgba(2,6,23,.22);
 }
 .list-head { padding: .8rem 1rem .35rem; display: flex; align-items: center; gap: .5rem; }
-.list-count { background: #e2e8f0; color: #334155; border-radius: 999px; font-size: .72rem; font-weight: 700; padding: .12rem .55rem; }
-.card-list-body { overflow-y: auto; padding: .45rem .65rem .65rem; scrollbar-width: thin; }
+.list-count { background: var(--fb-surface-3); color: var(--fb-muted-strong); border-radius: 999px; font-size: .72rem; font-weight: 700; padding: .12rem .55rem; }
+.card-list-body { overflow-y: auto; padding: .45rem .65rem .65rem; }
 .card-item {
-  background: #fff; border: 1px solid #e6ebf2; border-radius: 12px;
+  background: var(--fb-surface); color: var(--fb-ink); border: 1px solid var(--fb-border); border-radius: 12px;
   padding: .7rem .8rem; margin-bottom: .6rem; cursor: pointer;
   box-shadow: 0 2px 6px rgba(23, 35, 59, .08);
   transition:.15s;
 }
-.card-item:hover, .card-item:focus-visible { box-shadow: 0 8px 20px rgba(23, 35, 59, .16); transform: translateY(-1px); border-color: #c7d2fe; }
-.card-item:active { cursor: grabbing; }
+.card-item:hover, .card-item:focus-visible { box-shadow: 0 8px 20px rgba(23, 35, 59, .16); transform: translateY(-1px); border-color: color-mix(in srgb, var(--fb-accent) 45%, var(--fb-surface)); }
 .cdk-drag-preview { box-shadow:0 18px 40px rgba(2,6,23,.35)!important; border-radius: 12px; }
-.cdk-drag-placeholder { opacity: .35; }
+.cdk-drag-placeholder { opacity: .35 }
 .add-list-btn {
   width: 300px; flex: 0 0 300px; text-align: left;
-  background: rgba(255,255,255,.92); color: #1e293b; border: 0; border-radius: 16px;
+  background: var(--fb-surface); color: var(--fb-ink); border: 0; border-radius: 16px;
   padding: 1rem 1.1rem; font-weight: 700; box-shadow: 0 10px 26px rgba(2,6,23,.20);
 }
-.add-list-btn:hover, .add-list-btn:focus-visible { background: #fff; }
+.add-list-btn:hover, .add-list-btn:focus-visible { background: var(--fb-surface-2); }
 .add-list-form {
-  width: 300px; flex: 0 0 300px; background: #f8fafc; border-radius: 16px;
+  width: 300px; flex: 0 0 300px; background: var(--fb-surface-2); color: var(--fb-ink); border-radius: 16px;
   padding: .9rem; box-shadow: 0 10px 26px rgba(2,6,23,.22);
 }
 
@@ -43,24 +41,19 @@
   padding: 0 5px; border-radius: 999px; background: #dc2626; color: #fff;
   font-size: .68rem; font-weight: 800; line-height: 20px; text-align: center;
 }
-.avatar-wrap { position: relative; display: inline-flex; flex: none; }
-.presence-dot {
-  position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px;
-  border-radius: 50%; background: #94a3b8; border: 2px solid #fff;
-}
-.presence-dot.online { background: #22c55e; }
 .chat-offcanvas { width: min(440px, 100vw) !important; display: flex; flex-direction: column; }
-.chat-header{border-bottom:1px solid #e6ebf2}
+.chat-header{border-bottom:1px solid var(--fb-border)}
 .chat-members {
   display: flex; flex-wrap: wrap; gap: .45rem 1rem;
-  padding: .7rem 1rem; border-bottom: 1px solid #eef2f7; background: #f8fafc;
+  padding: .7rem 1rem; border-bottom: 1px solid var(--fb-border); background: var(--fb-surface-2);
 }
-.chat-member { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; }
+.chat-member { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; border: 0; background: none; color: var(--fb-ink); padding: .15rem .3rem; border-radius: 999px; cursor: pointer; }
+.chat-member:hover, .chat-member:focus-visible { background: var(--fb-surface-3); }
 .chat-body { flex: 1; min-height: 0; position: relative; display: flex; }
-.chat-messages { flex: 1; overflow-y: auto; padding: 1rem; scrollbar-width: thin; }
+.chat-messages { flex: 1; overflow-y: auto; padding: 1rem; }
 .chat-day-divider { text-align: center; margin: 1rem 0 .8rem; }
 .chat-day-divider span {
-  background: #e9eef6; color: #475569; border-radius: 999px;
+  background: var(--fb-surface-3); color: var(--fb-muted-strong); border-radius: 999px;
   font-size: .72rem; font-weight: 800; padding: .25rem .75rem;
 }
 .chat-row { display: flex; gap: .55rem; margin-bottom: .85rem; align-items: flex-start; }
@@ -70,16 +63,16 @@
 .chat-meta strong { color: var(--fb-ink); font-size: .8rem; }
 .chat-row.own .chat-meta { flex-direction: row-reverse; }
 .chat-bubble {
-  background: #f1f5f9; color: var(--fb-ink); border-radius: 4px 16px 16px 16px;
+  background: var(--fb-surface-3); color: var(--fb-ink); border-radius: 4px 16px 16px 16px;
   padding: .6rem .85rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
 }
 .chat-row.own .chat-bubble {
-  background: linear-gradient(135deg, var(--fb-brand), #4338ca); color: #fff;
+  background: linear-gradient(135deg, var(--fb-accent), color-mix(in srgb, var(--fb-accent) 78%, #000)); color: var(--fb-on-accent);
   border-radius: 16px 4px 16px 16px;
 }
 .chat-bubble-failed { background: #fee2e2 !important; color: #7f1d1d !important; }
 .chat-typing { min-height: 1.5rem; padding: .25rem 1rem 0; color: var(--fb-muted); font-size: .82rem; font-style: italic; }
-.chat-composer { border-top: 1px solid #e6ebf2; padding: .8rem 1rem 1rem; background: #fff; }
+.chat-composer { border-top: 1px solid var(--fb-border); padding: .8rem 1rem 1rem; background: var(--fb-surface); }
 .chat-composer textarea { resize: none; }
 
 @media (max-width:640px){.list-column,.add-list-btn,.add-list-form{width:86vw;flex-basis:86vw}}

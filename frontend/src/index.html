@@ -7,6 +7,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="FlowBoard — a real-time team task manager with boards, lists, cards and live collaboration.">
   <meta name="theme-color" content="#4f46e5">
+  <script>
+    // Apply the saved theme/accent before first paint (no flash).
+    // ThemeService keeps these localStorage keys in sync after login.
+    (function () {
+      try {
+        var pref = localStorage.getItem('fb-theme');
+        if (pref !== 'light' && pref !== 'dark' && pref !== 'system') pref = 'system';
+        var resolved = pref === 'system'
+          ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          : pref;
+        var accent = localStorage.getItem('fb-accent');
+        if (!/^#[0-9a-fA-F]{6}$/.test(accent || '')) accent = '#4f46e5';
+        var root = document.documentElement;
+        root.dataset.bsTheme = resolved;
+        root.dataset.theme = resolved;
+        root.dataset.themePreference = pref;
+        root.style.colorScheme = resolved;
+        root.style.setProperty('--fb-accent', accent);
+        root.style.backgroundColor = resolved === 'dark' ? '#0b1220' : '#eef1f6';
+      } catch (e) { /* storage unavailable: defaults apply */ }
+    })();
+  </script>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="FlowBoard">
   <meta property="og:title" content="FlowBoard — Team Task Manager">

@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
+import { unsavedChangesGuard } from './core/guards/unsaved-changes.guard';
 
 const info = (page: string, title: string) => ({
   path: page,
@@ -13,6 +14,7 @@ export const routes: Routes = [
   { path: 'register', title: 'Create account · FlowBoard', loadComponent: () => import('./features/auth/register/register.component').then(m => m.RegisterComponent) },
   { path: 'dashboard', title: 'Dashboard · FlowBoard', canActivate: [authGuard], loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent) },
   { path: 'boards', title: 'My Boards · FlowBoard', canActivate: [authGuard], loadComponent: () => import('./features/boards/board-list.component').then(m => m.BoardListComponent) },
+  { path: 'profile', title: 'My Profile · FlowBoard', canActivate: [authGuard], canDeactivate: [unsavedChangesGuard], loadComponent: () => import('./features/profile/profile.component').then(m => m.ProfileComponent) },
   { path: 'boards/:id', title: 'Board · FlowBoard', canActivate: [authGuard], loadComponent: () => import('./features/board/board-detail.component').then(m => m.BoardDetailComponent) },
   info('about', 'About · FlowBoard'),
   info('contact', 'Contact · FlowBoard'),

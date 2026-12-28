@@ -1,8 +1,57 @@
+export type ThemePreference = 'light' | 'dark' | 'system';
+
 export interface User {
   id: string;
   fullName: string;
   email: string;
   avatarUrl?: string;
+  avatarColor?: string;
+  avatarImage?: string | null;
+  bio?: string | null;
+  jobTitle?: string | null;
+  location?: string | null;
+  theme?: ThemePreference;
+  accentColor?: string;
+}
+
+export interface ProfileStats {
+  boardsCount: number;
+  assignedTasks: number;
+  completedTasks: number;
+  commentsCount: number;
+  chatMessagesCount: number;
+}
+
+export interface UserProfile {
+  id: string;
+  fullName: string;
+  /** Null when viewing another user's profile. */
+  email?: string | null;
+  bio?: string | null;
+  jobTitle?: string | null;
+  location?: string | null;
+  avatarUrl?: string | null;
+  avatarColor: string;
+  avatarImage?: string | null;
+  theme: ThemePreference;
+  accentColor: string;
+  emailNotifications: boolean;
+  chatNotifications: boolean;
+  memberSince: string;
+  stats: ProfileStats;
+}
+
+export interface UpdateProfile {
+  fullName: string;
+  bio?: string | null;
+  jobTitle?: string | null;
+  location?: string | null;
+  avatarColor: string;
+  avatarImage?: string | null;
+  theme: ThemePreference;
+  accentColor: string;
+  emailNotifications: boolean;
+  chatNotifications: boolean;
 }
 
 export interface AuthResponse {
@@ -15,6 +64,11 @@ export interface BoardMember {
   fullName: string;
   email: string;
   avatarUrl?: string;
+  avatarColor?: string;
+  avatarImage?: string | null;
+  bio?: string | null;
+  jobTitle?: string | null;
+  location?: string | null;
   role: number;
   joinedAt: string;
 }
@@ -70,6 +124,8 @@ export interface Comment {
   userId: string;
   userFullName: string;
   userAvatarUrl?: string;
+  userAvatarColor?: string;
+  userAvatarImage?: string | null;
   text: string;
   createdAt: string;
 }
@@ -80,6 +136,8 @@ export interface Activity {
   userId: string;
   userFullName: string;
   userAvatarUrl?: string;
+  userAvatarColor?: string;
+  userAvatarImage?: string | null;
   action: string;
   details: string;
   createdAt: string;
@@ -91,6 +149,8 @@ export interface BoardMessage {
   userId: string;
   userFullName: string;
   userAvatarUrl?: string;
+  userAvatarColor?: string;
+  userAvatarImage?: string | null;
   text: string;
   createdAt: string;
 }
@@ -105,6 +165,7 @@ export interface StatusCount { label: string; count: number; }
 
 export interface Workload {
   userId: string; fullName: string; avatarUrl?: string;
+  avatarColor?: string; avatarImage?: string | null; jobTitle?: string | null;
   openTasks: number; completedTasks: number; overdueTasks: number;
 }
 
@@ -115,8 +176,10 @@ export interface UpcomingTask {
 }
 
 export interface DashboardActivity {
-  id: string; boardId: string; boardTitle: string; userFullName: string;
-  userAvatarUrl?: string; action: string; details: string; createdAt: string;
+  id: string; boardId: string; boardTitle: string; userId: string;
+  userFullName: string; userAvatarUrl?: string;
+  userAvatarColor?: string; userAvatarImage?: string | null;
+  action: string; details: string; createdAt: string;
 }
 
 export interface Dashboard {

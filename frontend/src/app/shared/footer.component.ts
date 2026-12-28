@@ -31,6 +31,7 @@ import { AuthService } from '../core/services/auth.service';
               <ng-container *ngIf="authService.isLoggedIn()">
                 <li><a routerLink="/dashboard">Dashboard</a></li>
                 <li><a routerLink="/boards">My Boards</a></li>
+                <li><a routerLink="/profile">My Profile</a></li>
               </ng-container>
               <ng-container *ngIf="!authService.isLoggedIn()">
                 <li><a routerLink="/login">Log in</a></li>

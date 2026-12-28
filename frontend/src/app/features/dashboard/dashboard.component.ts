@@ -1,17 +1,21 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { BoardService } from '../../core/services/board.service';
-import { AuthService } from '../../core/services/auth.service';
 import { SignalRService } from '../../core/services/signalr.service';
 import { Dashboard } from '../../core/models/models';
-import { initials, relativeTime } from '../../shared/format';
+import { relativeTime } from '../../shared/format';
+import { AvatarComponent } from '../../shared/avatar.component';
+import { UserMenuComponent } from '../../shared/user-menu.component';
+import {
+  MemberProfileFallback, MemberProfileModalComponent
+} from '../../shared/member-profile-modal.component';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, AvatarComponent, UserMenuComponent, MemberProfileModalComponent],
   styleUrl: './dashboard.component.scss',
   template: `
     <header class="app-header">
@@ -23,8 +27,7 @@ import { initials, relativeTime } from '../../shared/format';
           <div class="d-flex align-items-center gap-2">
             <a routerLink="/dashboard" class="btn btn-glass btn-sm" aria-current="page">Dashboard</a>
             <a routerLink="/boards" class="btn btn-ghost-light btn-sm">My Boards</a>
-            <span class="small d-none d-md-inline ms-2">Signed in as <strong class="signed-in-name" [title]="authService.currentUser()?.fullName">{{ authService.currentUser()?.fullName }}</strong></span>
-            <button class="btn btn-ghost-light btn-sm" (click)="logout()">Log out</button>
+            <app-user-menu></app-user-menu>
           </div>
         </div>
       </nav>
@@ -60,7 +63,7 @@ import { initials, relativeTime } from '../../shared/format';
       </div>
 
       <ng-container *ngIf="data">
-        <div *ngIf="data.totalBoards === 0" class="text-center py-5 bg-white rounded-4 shadow-sm border">
+        <div *ngIf="data.totalBoards === 0" class="text-center py-5 fb-surface rounded-4 shadow-sm">
           <h2 class="h5 fw-bold">No boards yet</h2>
           <p class="text-muted">Create your first board and your progress will appear here, live.</p>
           <a routerLink="/boards" class="btn btn-primary mt-1">Go to My Boards</a>
@@ -172,12 +175,15 @@ import { initials, relativeTime } from '../../shared/format';
                 </p>
                 <ul class="dash-list" *ngIf="data.workload.length">
                   <li *ngFor="let person of data.workload">
-                    <span class="avatar avatar-sm" role="img" [attr.aria-label]="person.fullName">
-                      <img *ngIf="person.avatarUrl" [src]="person.avatarUrl" [alt]="person.fullName">
-                      <span *ngIf="!person.avatarUrl" aria-hidden="true">{{ initials(person.fullName) }}</span>
-                    </span>
+                    <button type="button" class="avatar-btn" (click)="openProfile(person.userId, person)"
+                            [attr.aria-label]="'View profile of ' + person.fullName"
+                            [title]="'View profile of ' + person.fullName">
+                      <app-avatar [name]="person.fullName" [avatarImage]="person.avatarImage"
+                                  [avatarUrl]="person.avatarUrl" [color]="person.avatarColor" [size]="30"></app-avatar>
+                    </button>
                     <span class="flex-grow-1 dash-flex-min">
-                      <span class="fw-semibold d-block">{{ person.fullName }}</span>
+                      <button type="button" class="name-btn fw-semibold d-block"
+                              (click)="openProfile(person.userId, person)">{{ person.fullName }}</button>
                       <span class="small text-muted">
                         {{ person.openTasks }} open · {{ person.completedTasks }} done
                         <span *ngIf="person.overdueTasks" class="text-danger fw-semibold">· {{ person.overdueTasks }} overdue</span>
@@ -196,13 +202,16 @@ import { initials, relativeTime } from '../../shared/format';
                 </p>
                 <ul class="dash-list" *ngIf="data.recentActivity.length">
                   <li *ngFor="let act of data.recentActivity">
-                    <span class="avatar avatar-sm" role="img" [attr.aria-label]="act.userFullName">
-                      <img *ngIf="act.userAvatarUrl" [src]="act.userAvatarUrl" [alt]="act.userFullName">
-                      <span *ngIf="!act.userAvatarUrl" aria-hidden="true">{{ initials(act.userFullName) }}</span>
-                    </span>
+                    <button type="button" class="avatar-btn" (click)="openActivityProfile(act)"
+                            [attr.aria-label]="'View profile of ' + act.userFullName"
+                            [title]="'View profile of ' + act.userFullName">
+                      <app-avatar [name]="act.userFullName" [avatarImage]="act.userAvatarImage"
+                                  [avatarUrl]="act.userAvatarUrl" [color]="act.userAvatarColor" [size]="30"></app-avatar>
+                    </button>
                     <span class="flex-grow-1 dash-flex-min">
                       <span class="small">
-                        <strong>{{ act.userFullName }}</strong> {{ act.details }}
+                        <button type="button" class="name-btn fw-bold" (click)="openActivityProfile(act)">{{ act.userFullName }}</button>
+                        {{ act.details }}
                       </span>
                       <span class="small text-muted d-block">
                         {{ act.boardTitle }} · <span [title]="act.createdAt | date:'medium'">{{ relativeTime(act.createdAt) }}</span>
@@ -216,6 +225,10 @@ import { initials, relativeTime } from '../../shared/format';
         </ng-container>
       </ng-container>
     </main>
+
+    <app-member-profile-modal *ngIf="selectedProfile"
+      [userId]="selectedProfile.userId" [fallback]="selectedProfile.fallback"
+      (closed)="selectedProfile = null"></app-member-profile-modal>
   `
 })
 export class DashboardComponent implements OnInit, OnDestroy {
@@ -224,14 +237,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
   live = false;
   lastUpdated: Date | null = null;
   errorMessage = '';
+  selectedProfile: { userId: string; fallback: MemberProfileFallback } | null = null;
   private subs = new Subscription();
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private boardService: BoardService,
-    public authService: AuthService,
-    private signalRService: SignalRService,
-    private router: Router
+    private signalRService: SignalRService
   ) {}
 
   ngOnInit(): void {
@@ -320,12 +332,32 @@ export class DashboardComponent implements OnInit, OnDestroy {
       ?? 'bg-secondary text-white';
   }
 
-  initials(name: string): string { return initials(name); }
   relativeTime(iso: string): string { return relativeTime(iso); }
 
-  logout(): void {
-    this.signalRService.disconnect();
-    this.authService.logout();
-    this.router.navigate(['/login']);
+  openProfile(userId: string, person: {
+    fullName: string; avatarColor?: string; avatarImage?: string | null;
+    avatarUrl?: string; jobTitle?: string | null;
+  }): void {
+    this.selectedProfile = {
+      userId,
+      fallback: {
+        fullName: person.fullName, avatarColor: person.avatarColor,
+        avatarImage: person.avatarImage, avatarUrl: person.avatarUrl,
+        jobTitle: person.jobTitle
+      }
+    };
+  }
+
+  openActivityProfile(act: {
+    userId: string; userFullName: string; userAvatarColor?: string;
+    userAvatarImage?: string | null; userAvatarUrl?: string;
+  }): void {
+    this.selectedProfile = {
+      userId: act.userId,
+      fallback: {
+        fullName: act.userFullName, avatarColor: act.userAvatarColor,
+        avatarImage: act.userAvatarImage, avatarUrl: act.userAvatarUrl
+      }
+    };
   }
 }

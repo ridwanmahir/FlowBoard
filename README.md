@@ -31,11 +31,20 @@ a board — powered by **ASP.NET Core 11 Web API**, **Entity Framework Core**,
   indicators, unread badges, day grouping, Enter-to-send; viewers can
   read but not post.
 - **Activity log** — per-board history in a slide-out panel.
+- **Profiles & customize** (`/profile`) — bio, job title, location,
+  uploaded avatar photo (cropped/resized in the browser) or coloured
+  initials, light/dark/system theme, accent colour, notification
+  preferences and password change, with activity stats. Clicking any
+  member avatar (board header, chat, comments, dashboard) opens their
+  profile card; profiles are only visible to people who share a board,
+  and email/preferences stay private. Header account menu on every page.
 - **Footer & policy pages** — About (`/about`), Contact (`/contact`),
   Privacy (`/privacy`), Terms (`/terms`), Cookies (`/cookies`), plus a
   proper 404 page.
 - **UI/UX** — responsive Bootstrap layout (desktop → mobile), loading /
-  empty / error states, toasts, accessible labels and focus states.
+  empty / error states, toasts, accessible labels and focus states,
+  dark theme with per-user accent colour (applied before first paint,
+  no flash).
 
 ## Tech stack & architecture
 
@@ -150,8 +159,10 @@ This setup is live: frontend on Vercel, backend + Postgres on Render free tier (
 Notes: the demo and Sarah admin accounts are seeded on any fresh database
 with the public demo password — fine for a portfolio demo, change or
 remove them for anything real. Schema is created with `EnsureCreated`
-(no EF migrations yet), so schema changes on a deployed database are
-manual. JWTs are stored in `localStorage`.
+(no EF migrations yet); tables/columns added after first launch are
+created with idempotent `CREATE TABLE IF NOT EXISTS` /
+`ADD COLUMN IF NOT EXISTS` statements at startup, so deployed databases
+upgrade themselves. JWTs are stored in `localStorage`.
 
 ## Project layout
 

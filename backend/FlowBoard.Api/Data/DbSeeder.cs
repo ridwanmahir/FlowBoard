@@ -34,6 +34,7 @@ namespace FlowBoard.Api.Data
 
             if (context.Users.Any())
             {
+                BackfillSeedProfiles(context);
                 SeedWelcomeChat(context);
                 return; // Already seeded
             }
@@ -45,7 +46,13 @@ namespace FlowBoard.Api.Data
                 Id = Guid.NewGuid(),
                 FullName = "Demo User",
                 Email = "demo@gmail.com",
-                AvatarUrl = "https://api.dicebear.com/7.x/avataaars/svg?seed=demo@gmail.com"
+                AvatarUrl = "https://api.dicebear.com/7.x/avataaars/svg?seed=demo@gmail.com",
+                Bio = "Exploring FlowBoard — boards, live updates and team chat. This is the shared demo account, so feel free to look around!",
+                JobTitle = "Product Explorer",
+                Location = "Dhaka, Bangladesh",
+                AvatarColor = "#4f46e5",
+                Theme = "system",
+                AccentColor = "#4f46e5"
             };
             demoUser.PasswordHash = passwordHasher.HashPassword(demoUser, "Password123!");
 
@@ -54,7 +61,13 @@ namespace FlowBoard.Api.Data
                 Id = Guid.NewGuid(),
                 FullName = "Sarah Connor",
                 Email = "sarah@gmail.com",
-                AvatarUrl = "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah@gmail.com"
+                AvatarUrl = "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah@gmail.com",
+                Bio = "Keeping the roadmap on track and the board tidy. Ping me in board chat for progress updates.",
+                JobTitle = "Project Lead",
+                Location = "Remote",
+                AvatarColor = "#be123c",
+                Theme = "system",
+                AccentColor = "#0891b2"
             };
             adminUser.PasswordHash = passwordHasher.HashPassword(adminUser, "Password123!");
 
@@ -122,6 +135,41 @@ namespace FlowBoard.Api.Data
             context.SaveChanges();
 
             SeedWelcomeChat(context);
+        }
+
+        // Give the seeded demo accounts a real profile on databases created
+        // before profiles existed. Only fills accounts whose profile details
+        // are still empty, so anything a user has customised is left alone.
+        private static void BackfillSeedProfiles(FlowBoardDbContext context)
+        {
+            var changed = false;
+            foreach (var seed in new[]
+            {
+                ("demo@gmail.com",
+                 "Exploring FlowBoard \u2014 boards, live updates and team chat. This is the shared demo account, so feel free to look around!",
+                 "Product Explorer", "Dhaka, Bangladesh", "#4f46e5", "#4f46e5"),
+                ("sarah@gmail.com",
+                 "Keeping the roadmap on track and the board tidy. Ping me in board chat for progress updates.",
+                 "Project Lead", "Remote", "#be123c", "#0891b2")
+            })
+            {
+                var user = context.Users.FirstOrDefault(u => u.Email == seed.Item1);
+                if (user == null) continue;
+                if (!string.IsNullOrWhiteSpace(user.Bio) ||
+                    !string.IsNullOrWhiteSpace(user.JobTitle) ||
+                    !string.IsNullOrWhiteSpace(user.Location))
+                {
+                    continue; // Already customised (or already backfilled).
+                }
+                user.Bio = seed.Item2;
+                user.JobTitle = seed.Item3;
+                user.Location = seed.Item4;
+                user.AvatarColor = seed.Item5;
+                user.AccentColor = seed.Item6;
+                if (string.IsNullOrWhiteSpace(user.Theme)) user.Theme = "system";
+                changed = true;
+            }
+            if (changed) context.SaveChanges();
         }
 
         // A few friendly starter messages on the demo board so chat never

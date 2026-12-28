@@ -44,7 +44,7 @@ import { AuthService } from '../../../core/services/auth.service';
         </form>
         <div class="demo-box mb-3">
           <div class="fw-bold mb-1">Try the demo — no sign-up needed</div>
-          <div class="small text-muted">Email: <strong class="text-dark">demo&#64;gmail.com</strong><br>Password: <strong class="text-dark">Password123!</strong></div>
+          <div class="small text-muted">Email: <strong>demo&#64;gmail.com</strong><br>Password: <strong>Password123!</strong></div>
           <button class="btn btn-outline-primary btn-sm mt-2 w-100" type="button" (click)="fillDemo()">
             Fill demo login (demo&#64;gmail.com)
           </button>

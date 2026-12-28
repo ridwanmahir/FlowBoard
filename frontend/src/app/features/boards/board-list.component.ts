@@ -3,13 +3,14 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { BoardService } from '../../core/services/board.service';
-import { AuthService } from '../../core/services/auth.service';
 import { Board } from '../../core/models/models';
+import { AvatarComponent } from '../../shared/avatar.component';
+import { UserMenuComponent } from '../../shared/user-menu.component';
 
 @Component({
   selector: 'app-board-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AvatarComponent, UserMenuComponent],
   styleUrl: './board-list.component.scss',
   template: `
     <header class="app-header">
@@ -19,8 +20,7 @@ import { Board } from '../../core/models/models';
           <div class="d-flex align-items-center gap-2">
             <a routerLink="/dashboard" class="btn btn-ghost-light btn-sm">Dashboard</a>
             <a routerLink="/boards" class="btn btn-glass btn-sm" aria-current="page">My Boards</a>
-            <span class="small d-none d-md-inline ms-2">Signed in as <strong class="signed-in-name" [title]="authService.currentUser()?.fullName">{{ authService.currentUser()?.fullName }}</strong></span>
-            <button class="btn btn-ghost-light btn-sm" (click)="logout()">Log out</button>
+            <app-user-menu></app-user-menu>
           </div>
         </div>
       </nav>
@@ -56,7 +56,7 @@ import { Board } from '../../core/models/models';
         <p class="text-muted mt-2">Loading your boards…</p>
       </div>
 
-      <div *ngIf="!loading && boards.length === 0 && !errorMessage" class="text-center py-5 bg-white rounded-4 shadow-sm border">
+      <div *ngIf="!loading && boards.length === 0 && !errorMessage" class="text-center py-5 fb-surface rounded-4 shadow-sm">
         <h2 class="h5 fw-bold">No boards yet</h2>
         <p class="text-muted">Create your first board to start organising tasks with your team.</p>
         <button class="btn btn-primary mt-1" data-bs-toggle="modal" data-bs-target="#createBoardModal" [disabled]="!bootstrapReady">Create your first board</button>
@@ -77,7 +77,15 @@ import { Board } from '../../core/models/models';
               <span class="small d-block" style="color: rgba(255,255,255,.82)">{{ board.description || 'No description yet' }}</span>
             </span>
             <span class="d-flex justify-content-between align-items-center mt-4">
-              <small style="color: rgba(255,255,255,.85)">{{ board.members.length }} {{ board.members.length === 1 ? 'member' : 'members' }}</small>
+              <span class="d-flex align-items-center gap-2">
+                <span class="d-flex" aria-hidden="true">
+                  <app-avatar *ngFor="let m of board.members.slice(0, 4)" [name]="m.fullName"
+                              [avatarImage]="m.avatarImage" [avatarUrl]="m.avatarUrl"
+                              [color]="m.avatarColor" [size]="26" class="board-tile-avatar"></app-avatar>
+                  <span *ngIf="board.members.length > 4" class="avatar avatar-sm avatar-more">+{{ board.members.length - 4 }}</span>
+                </span>
+                <small style="color: rgba(255,255,255,.85)">{{ board.members.length }} {{ board.members.length === 1 ? 'member' : 'members' }}</small>
+              </span>
               <span class="badge badge-glass">Open board →</span>
             </span>
           </button>
@@ -144,7 +152,7 @@ export class BoardListComponent implements OnInit {
   };
   colorName(color: string): string { return this.colorNames[color] ?? color; }
 
-  constructor(public authService: AuthService, private boardService: BoardService, private router: Router) {}
+  constructor(private boardService: BoardService, private router: Router) {}
 
   get filteredBoards(): Board[] {
     const q = this.searchText.trim().toLowerCase();
@@ -190,7 +198,6 @@ export class BoardListComponent implements OnInit {
     });
   }
 
-  logout() { this.authService.logout(); this.router.navigate(['/login']); }
 }
 
 // Bootstrap's data-bs-* behaviours (modals, offcanvas, dropdowns) are only

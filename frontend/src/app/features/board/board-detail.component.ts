@@ -1,19 +1,24 @@
 import { Component, ElementRef, OnInit, OnDestroy, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DragDropModule, CdkDragDrop, transferArrayItem, moveItemInArray } from '@angular/cdk/drag-drop';
 import { BoardService } from '../../core/services/board.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SignalRService } from '../../core/services/signalr.service';
-import { Board, BoardList, Card, Comment, Activity, BoardMessage } from '../../core/models/models';
-import { initials as initialsOf, relativeTime, dayLabel, clockTime } from '../../shared/format';
+import { Board, BoardList, Card, Comment, Activity, BoardMessage, BoardMember } from '../../core/models/models';
+import { relativeTime, dayLabel, clockTime } from '../../shared/format';
+import { AvatarComponent } from '../../shared/avatar.component';
+import { UserMenuComponent } from '../../shared/user-menu.component';
+import {
+  MemberProfileFallback, MemberProfileModalComponent
+} from '../../shared/member-profile-modal.component';
 import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-board-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, DragDropModule],
+  imports: [CommonModule, FormsModule, RouterLink, DragDropModule, AvatarComponent, UserMenuComponent, MemberProfileModalComponent],
   styleUrl: './board-detail.component.scss',
   template: `
     <div *ngIf="loading" class="text-center py-5 mt-5" role="status" aria-label="Loading board">
@@ -46,16 +51,19 @@ import { Subscription } from 'rxjs';
         <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
           <!-- Members avatars -->
           <div class="d-flex align-items-center">
-            <span *ngFor="let m of visibleMembers" class="avatar-wrap me-1">
-              <span class="avatar" role="img"
-                   [title]="m.fullName + ' — ' + roleName(m.role) + (isOnline(m.userId) ? ' · online now' : ' · offline')"
-                   [attr.aria-label]="m.fullName + ', ' + roleName(m.role) + (isOnline(m.userId) ? ', online now' : ', offline')">
-                <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" class="w-100 h-100 object-fit-cover" alt="{{m.fullName}}">
-                <span *ngIf="!m.avatarUrl" aria-hidden="true">{{ initials(m.fullName) }}</span>
-              </span>
-              <span class="presence-dot" [class.online]="isOnline(m.userId)" aria-hidden="true"></span>
-            </span>
-            <span *ngIf="hiddenMemberCount > 0" class="avatar avatar-more" [title]="hiddenMemberNames" [attr.aria-label]="hiddenMemberCount + ' more members: ' + hiddenMemberNames">+{{ hiddenMemberCount }}</span>
+            <button *ngFor="let m of visibleMembers" type="button" class="avatar-btn me-1"
+                    (click)="openMemberProfile(m)"
+                    [title]="m.fullName + ' — ' + roleName(m.role) + (isOnline(m.userId) ? ' · online now' : ' · offline') + '. View profile'"
+                    [attr.aria-label]="'View profile of ' + m.fullName + ', ' + roleName(m.role) + (isOnline(m.userId) ? ', online now' : ', offline')">
+              <app-avatar [name]="m.fullName" [avatarImage]="m.avatarImage" [avatarUrl]="m.avatarUrl"
+                          [color]="m.avatarColor" [size]="34" [online]="isOnline(m.userId)"></app-avatar>
+            </button>
+            <button *ngIf="hiddenMemberCount > 0" type="button" class="avatar avatar-more avatar-btn"
+                    (click)="showAllMembers = true" [title]="'Show all members: ' + hiddenMemberNames"
+                    [attr.aria-label]="'Show ' + hiddenMemberCount + ' more members: ' + hiddenMemberNames">+{{ hiddenMemberCount }}</button>
+            <button *ngIf="showAllMembers && board.members.length > 5" type="button" class="avatar avatar-more avatar-btn"
+                    (click)="showAllMembers = false" title="Show fewer members"
+                    aria-label="Show fewer members">−</button>
             <button *ngIf="canEdit" class="btn btn-sm btn-glass ms-2" data-bs-toggle="modal" data-bs-target="#inviteModal" [disabled]="!bootstrapReady" [disabled]="!bootstrapReady">+ Invite member</button>
           </div>
           <button class="btn btn-sm btn-glass position-relative" data-bs-toggle="offcanvas" data-bs-target="#chatOffcanvas" data-bs-backdrop="false" data-bs-scroll="true" [disabled]="!bootstrapReady" data-bs-backdrop="false" data-bs-scroll="true" [disabled]="!bootstrapReady"
@@ -64,7 +72,7 @@ import { Subscription } from 'rxjs';
             <span *ngIf="unreadChat > 0" class="chat-unread-badge" [attr.aria-label]="unreadChat + ' unread messages'">{{ unreadChat > 99 ? '99+' : unreadChat }}</span>
           </button>
           <button class="btn btn-sm btn-glass" data-bs-toggle="offcanvas" data-bs-target="#activityOffcanvas" data-bs-backdrop="false" data-bs-scroll="true" [disabled]="!bootstrapReady" data-bs-backdrop="false" data-bs-scroll="true" [disabled]="!bootstrapReady" (click)="loadActivities()">Board activity</button>
-          <button class="btn btn-sm btn-ghost-light" (click)="logout()">Log out</button>
+          <app-user-menu></app-user-menu>
         </div>
       </header>
 
@@ -76,7 +84,7 @@ import { Subscription } from 'rxjs';
         </div>
         <section *ngFor="let list of board.lists" class="list-column" [attr.aria-label]="'List: ' + list.title">
           <div class="list-head">
-            <h2 class="h6 fw-bold mb-0 text-dark text-truncate" [title]="list.title">{{ list.title }}</h2>
+            <h2 class="h6 fw-bold mb-0 text-truncate" [title]="list.title">{{ list.title }}</h2>
             <span class="list-count" [attr.aria-label]="list.cards.length + ' cards'">{{ list.cards.length }}</span>
             <div class="dropdown ms-auto" *ngIf="canEdit">
               <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" [disabled]="!bootstrapReady" [disabled]="!bootstrapReady"
@@ -97,7 +105,7 @@ import { Subscription } from 'rxjs';
                      tabindex="0" role="button" [attr.aria-label]="'Open card ' + card.title"
                      (click)="openCardDetail(card)" (keydown.enter)="openCardDetail(card)" (keydown.space)="$event.preventDefault(); openCardDetail(card)">
               <div class="d-flex justify-content-between align-items-start mb-1">
-                <span class="fw-semibold text-dark small">{{ card.title }}</span>
+                <span class="fw-semibold small">{{ card.title }}</span>
                 <span class="chip flex-none" [ngClass]="{
                   'bg-danger text-white': card.priority === 3,
                   'bg-warning text-dark': card.priority === 2,
@@ -115,11 +123,9 @@ import { Subscription } from 'rxjs';
                   <span *ngIf="card.commentsCount > 0" class="chip chip-due" [title]="card.commentsCount + ' comments'">💬 {{ card.commentsCount }}</span>
                   <span *ngIf="card.dueDate" class="chip chip-due flex-none" [ngClass]="dueClass(card.dueDate)"
                         [title]="'Due ' + (card.dueDate | date:'fullDate')">📅 {{ dueLabel(card.dueDate) }}</span>
-                  <span *ngFor="let a of card.assignees.slice(0, 3)" class="avatar avatar-sm" aria-hidden="true"
-                        [title]="'Assigned to ' + a.fullName" [attr.aria-label]="'Assigned to ' + a.fullName">
-                    <img *ngIf="a.avatarUrl" [src]="a.avatarUrl" [alt]="a.fullName">
-                    <span *ngIf="!a.avatarUrl" aria-hidden="true">{{ initials(a.fullName) }}</span>
-                  </span>
+                  <app-avatar *ngFor="let a of card.assignees.slice(0, 3)" [name]="a.fullName"
+                              [avatarImage]="a.avatarImage" [avatarUrl]="a.avatarUrl" [color]="a.avatarColor"
+                              [size]="26" [title]="'Assigned to ' + a.fullName"></app-avatar>
                   <span *ngIf="card.assignees.length > 3" class="avatar avatar-sm avatar-more" aria-hidden="true">+{{ card.assignees.length - 3 }}</span>
                 </div>
               </div>
@@ -206,13 +212,16 @@ import { Subscription } from 'rxjs';
                   <div *ngIf="!commentsLoading && !commentsError && cardComments.length === 0" class="empty-note mb-3">No comments yet. Start the conversation below.</div>
                   <div class="comment-list chat-scroll">
                     <div *ngFor="let comment of cardComments" class="chat-row" [class.own]="isOwn(comment.userId)">
-                      <span class="avatar avatar-sm" aria-hidden="true">
-                        <img *ngIf="comment.userAvatarUrl" [src]="comment.userAvatarUrl" alt="">
-                        <span *ngIf="!comment.userAvatarUrl">{{ initials(comment.userFullName) }}</span>
-                      </span>
+                      <button type="button" class="avatar-btn" (click)="openAuthorProfile(comment.userId, comment.userFullName, comment.userAvatarColor, comment.userAvatarImage, comment.userAvatarUrl)"
+                              [attr.aria-label]="'View profile of ' + comment.userFullName"
+                              [title]="'View profile of ' + comment.userFullName">
+                        <app-avatar [name]="comment.userFullName" [avatarImage]="comment.userAvatarImage"
+                                    [avatarUrl]="comment.userAvatarUrl" [color]="comment.userAvatarColor" [size]="28"></app-avatar>
+                      </button>
                       <div class="chat-bubble-wrap">
                         <div class="chat-meta">
-                          <strong>{{ isOwn(comment.userId) ? 'You' : comment.userFullName }}</strong>
+                          <button type="button" class="name-btn fw-bold"
+                                  (click)="openAuthorProfile(comment.userId, comment.userFullName, comment.userAvatarColor, comment.userAvatarImage, comment.userAvatarUrl)">{{ isOwn(comment.userId) ? 'You' : comment.userFullName }}</button>
                           <span [title]="comment.createdAt | date:'medium'">{{ relativeTime(comment.createdAt) }}</span>
                         </div>
                         <div class="chat-bubble">{{ comment.text }}</div>
@@ -259,8 +268,13 @@ import { Subscription } from 'rxjs';
                 <div class="mb-3">
                   <label class="form-label fw-semibold small text-muted">Assignees</label>
                   <div class="d-flex flex-column gap-1 assignee-list">
-                    <div *ngFor="let m of board!.members" class="form-check">
-                      <input class="form-check-input" type="checkbox" [id]="'assignee-' + m.userId" [disabled]="!canEdit" [checked]="isAssigned(m.userId)" (change)="toggleAssignee(m.userId)">
+                    <div *ngFor="let m of board!.members" class="form-check d-flex align-items-center gap-2">
+                      <input class="form-check-input flex-none" type="checkbox" [id]="'assignee-' + m.userId" [disabled]="!canEdit" [checked]="isAssigned(m.userId)" (change)="toggleAssignee(m.userId)">
+                      <button type="button" class="avatar-btn" (click)="openMemberProfile(m)"
+                              [attr.aria-label]="'View profile of ' + m.fullName" [title]="'View profile of ' + m.fullName">
+                        <app-avatar [name]="m.fullName" [avatarImage]="m.avatarImage" [avatarUrl]="m.avatarUrl"
+                                    [color]="m.avatarColor" [size]="24"></app-avatar>
+                      </button>
                       <label class="form-check-label small" [for]="'assignee-' + m.userId">{{ m.fullName }} <span class="text-muted">({{ roleName(m.role) }})</span></label>
                     </div>
                   </div>
@@ -320,16 +334,14 @@ import { Subscription } from 'rxjs';
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close board chat" (click)="chatOpen = false"></button>
       </div>
       <div class="chat-members" *ngIf="board" aria-label="Board members and presence">
-        <span *ngFor="let m of board.members" class="chat-member" [title]="m.fullName + ' — ' + roleName(m.role)">
-          <span class="avatar-wrap">
-            <span class="avatar avatar-sm" aria-hidden="true">
-              <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" alt="">
-              <span *ngIf="!m.avatarUrl">{{ initials(m.fullName) }}</span>
-            </span>
-            <span class="presence-dot" [class.online]="isOnline(m.userId)" aria-hidden="true"></span>
-          </span>
+        <button *ngFor="let m of board.members" type="button" class="chat-member"
+                (click)="openMemberProfile(m)"
+                [title]="m.fullName + ' — ' + roleName(m.role) + '. View profile'"
+                [attr.aria-label]="'View profile of ' + m.fullName + ', ' + roleName(m.role) + (isOnline(m.userId) ? ', online now' : ', offline')">
+          <app-avatar [name]="m.fullName" [avatarImage]="m.avatarImage" [avatarUrl]="m.avatarUrl"
+                      [color]="m.avatarColor" [size]="28" [online]="isOnline(m.userId)"></app-avatar>
           <span class="small">{{ isOwn(m.userId) ? 'You' : m.fullName }}</span>
-        </span>
+        </button>
       </div>
       <div class="chat-body">
         <div #chatScroll class="chat-messages" (scroll)="onChatScroll()" aria-live="polite" aria-label="Board chat messages">
@@ -347,13 +359,16 @@ import { Subscription } from 'rxjs';
           <ng-container *ngFor="let message of chatMessages; let i = index">
             <div *ngIf="showDayDivider(i)" class="chat-day-divider"><span>{{ dayLabel(message.createdAt) }}</span></div>
             <div class="chat-row" [class.own]="isOwn(message.userId)">
-              <span class="avatar avatar-sm" aria-hidden="true">
-                <img *ngIf="message.userAvatarUrl" [src]="message.userAvatarUrl" alt="">
-                <span *ngIf="!message.userAvatarUrl">{{ initials(message.userFullName) }}</span>
-              </span>
+              <button type="button" class="avatar-btn" (click)="openAuthorProfile(message.userId, message.userFullName, message.userAvatarColor, message.userAvatarImage, message.userAvatarUrl)"
+                      [attr.aria-label]="'View profile of ' + message.userFullName"
+                      [title]="'View profile of ' + message.userFullName">
+                <app-avatar [name]="message.userFullName" [avatarImage]="message.userAvatarImage"
+                            [avatarUrl]="message.userAvatarUrl" [color]="message.userAvatarColor" [size]="28"></app-avatar>
+              </button>
               <div class="chat-bubble-wrap">
                 <div class="chat-meta">
-                  <strong>{{ isOwn(message.userId) ? 'You' : message.userFullName }}</strong>
+                  <button type="button" class="name-btn fw-bold"
+                          (click)="openAuthorProfile(message.userId, message.userFullName, message.userAvatarColor, message.userAvatarImage, message.userAvatarUrl)">{{ isOwn(message.userId) ? 'You' : message.userFullName }}</button>
                   <span [title]="message.createdAt | date:'medium'">{{ relativeTime(message.createdAt) }} · {{ clockTime(message.createdAt) }}</span>
                 </div>
                 <div class="chat-bubble">{{ message.text }}</div>
@@ -416,18 +431,26 @@ import { Subscription } from 'rxjs';
           </div>
           <div *ngIf="!activitiesLoading && !activitiesError && activities.length === 0" class="empty-note">No activity recorded yet. Changes to this board will appear here.</div>
         <div *ngFor="let act of activities" class="d-flex gap-2 mb-3 border-bottom pb-2">
-          <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
-               style="width: 28px; height: 28px; font-size: 11px;">
-            {{ initials(act.userFullName) }}
-          </div>
+          <button type="button" class="avatar-btn" (click)="openAuthorProfile(act.userId, act.userFullName, act.userAvatarColor, act.userAvatarImage, act.userAvatarUrl)"
+                  [attr.aria-label]="'View profile of ' + act.userFullName"
+                  [title]="'View profile of ' + act.userFullName">
+            <app-avatar [name]="act.userFullName" [avatarImage]="act.userAvatarImage"
+                        [avatarUrl]="act.userAvatarUrl" [color]="act.userAvatarColor" [size]="28"></app-avatar>
+          </button>
           <div>
-            <span class="fw-semibold small text-dark">{{ act.userFullName }}</span>
+            <button type="button" class="name-btn fw-semibold small"
+                    (click)="openAuthorProfile(act.userId, act.userFullName, act.userAvatarColor, act.userAvatarImage, act.userAvatarUrl)">{{ act.userFullName }}</button>
             <p class="small text-muted mb-0">{{ act.details }}</p>
             <small class="text-muted" style="font-size: 12px;" [title]="act.createdAt | date:'medium'">{{ relativeTime(act.createdAt) }}</small>
           </div>
         </div>
       </div>
     </div>
+
+    <app-member-profile-modal *ngIf="selectedProfile"
+      [userId]="selectedProfile.userId" [fallback]="selectedProfile.fallback"
+      [role]="selectedProfile.role" [online]="selectedProfile.online"
+      (closed)="selectedProfile = null"></app-member-profile-modal>
   `,
 })
 export class BoardDetailComponent implements OnInit, OnDestroy {
@@ -452,6 +475,11 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
   inviteRole = 2; // Member
 
   activities: Activity[] = [];
+  showAllMembers = false;
+  selectedProfile: {
+    userId: string; fallback: MemberProfileFallback;
+    role: number | null; online: boolean;
+  } | null = null;
 
   // Board chat
   chatMessages: BoardMessage[] = [];
@@ -474,7 +502,6 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
 
   constructor(
     private route: ActivatedRoute,
-    private router: Router,
     private boardService: BoardService,
     public authService: AuthService,
     private signalRService: SignalRService
@@ -549,8 +576,11 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     this.subs.unsubscribe();
   }
 
-  /** Header shows at most 5 avatars; the rest collapse into a +N chip. */
-  get visibleMembers() { return (this.board?.members ?? []).slice(0, 5); }
+  /** Header shows at most 5 avatars; +N expands to everyone. */
+  get visibleMembers() {
+    const members = this.board?.members ?? [];
+    return this.showAllMembers ? members : members.slice(0, 5);
+  }
   get hiddenMemberCount(): number { return Math.max(0, (this.board?.members.length ?? 0) - 5); }
   get hiddenMemberNames(): string {
     return (this.board?.members ?? []).slice(5).map(m => m.fullName).join(', ');
@@ -566,8 +596,38 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     return ['Owner', 'Admin', 'Member', 'Viewer'][role] ?? 'Member';
   }
 
-  initials(name: string): string { return initialsOf(name); }
   relativeTime(iso: string): string { return relativeTime(iso); }
+
+  openMemberProfile(member: BoardMember): void {
+    this.selectedProfile = {
+      userId: member.userId,
+      fallback: {
+        fullName: member.fullName, avatarColor: member.avatarColor,
+        avatarImage: member.avatarImage, avatarUrl: member.avatarUrl,
+        bio: member.bio, jobTitle: member.jobTitle, location: member.location,
+        email: member.email
+      },
+      role: member.role,
+      online: this.isOnline(member.userId)
+    };
+  }
+
+  /** Profile for a comment/chat/activity author (role from membership). */
+  openAuthorProfile(userId: string, fullName: string,
+                    avatarColor?: string, avatarImage?: string | null,
+                    avatarUrl?: string): void {
+    const member = this.board?.members.find(m => m.userId === userId);
+    if (member) {
+      this.openMemberProfile(member);
+      return;
+    }
+    this.selectedProfile = {
+      userId,
+      fallback: { fullName, avatarColor, avatarImage, avatarUrl },
+      role: null,
+      online: this.isOnline(userId)
+    };
+  }
   dayLabel(iso: string): string { return dayLabel(iso); }
   clockTime(iso: string): string { return clockTime(iso); }
 
@@ -982,11 +1042,6 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     }
   }
 
-  logout() {
-    this.signalRService.disconnect();
-    this.authService.logout();
-    this.router.navigate(['/login']);
-  }
 }
 
 // Bootstrap's data-bs-* behaviours (modals, offcanvas, dropdowns) are only

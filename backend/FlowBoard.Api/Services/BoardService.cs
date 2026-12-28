@@ -420,6 +420,8 @@ namespace FlowBoard.Api.Services
                     UserId = cm.UserId,
                     UserFullName = cm.User.FullName,
                     UserAvatarUrl = cm.User.AvatarUrl,
+                    UserAvatarColor = cm.User.AvatarColor,
+                    UserAvatarImage = cm.User.AvatarImage,
                     Text = cm.Text,
                     CreatedAt = cm.CreatedAt
                 })
@@ -453,6 +455,8 @@ namespace FlowBoard.Api.Services
                 UserId = comment.UserId,
                 UserFullName = user?.FullName ?? "",
                 UserAvatarUrl = user?.AvatarUrl,
+                UserAvatarColor = user?.AvatarColor ?? "#4f46e5",
+                UserAvatarImage = user?.AvatarImage,
                 Text = comment.Text,
                 CreatedAt = comment.CreatedAt
             };
@@ -475,6 +479,8 @@ namespace FlowBoard.Api.Services
                     UserId = a.UserId,
                     UserFullName = a.User.FullName,
                     UserAvatarUrl = a.User.AvatarUrl,
+                    UserAvatarColor = a.User.AvatarColor,
+                    UserAvatarImage = a.User.AvatarImage,
                     Action = a.Action,
                     Details = a.Details,
                     CreatedAt = a.CreatedAt
@@ -515,6 +521,8 @@ namespace FlowBoard.Api.Services
                     UserId = m.UserId,
                     UserFullName = m.User.FullName,
                     UserAvatarUrl = m.User.AvatarUrl,
+                    UserAvatarColor = m.User.AvatarColor,
+                    UserAvatarImage = m.User.AvatarImage,
                     Text = m.Text,
                     CreatedAt = m.CreatedAt
                 })
@@ -547,6 +555,8 @@ namespace FlowBoard.Api.Services
                 UserId = message.UserId,
                 UserFullName = user?.FullName ?? string.Empty,
                 UserAvatarUrl = user?.AvatarUrl,
+                UserAvatarColor = user?.AvatarColor ?? "#4f46e5",
+                UserAvatarImage = user?.AvatarImage,
                 Text = message.Text,
                 CreatedAt = message.CreatedAt
             };
@@ -657,7 +667,10 @@ namespace FlowBoard.Api.Services
                                 {
                                     UserId = assignee.UserId,
                                     FullName = assignee.User.FullName,
-                                    AvatarUrl = assignee.User.AvatarUrl
+                                    AvatarUrl = assignee.User.AvatarUrl,
+                                    AvatarColor = assignee.User.AvatarColor,
+                                    AvatarImage = assignee.User.AvatarImage,
+                                    JobTitle = assignee.User.JobTitle
                                 };
                                 workload[assignee.UserId] = entry;
                             }
@@ -698,8 +711,11 @@ namespace FlowBoard.Api.Services
                 Id = a.Id,
                 BoardId = a.BoardId,
                 BoardTitle = a.Board.Title,
+                UserId = a.UserId,
                 UserFullName = a.User.FullName,
                 UserAvatarUrl = a.User.AvatarUrl,
+                UserAvatarColor = a.User.AvatarColor,
+                UserAvatarImage = a.User.AvatarImage,
                 Action = a.Action,
                 Details = a.Details,
                 CreatedAt = a.CreatedAt
@@ -733,6 +749,11 @@ namespace FlowBoard.Api.Services
                 FullName = m.User.FullName,
                 Email = m.User.Email,
                 AvatarUrl = m.User.AvatarUrl,
+                AvatarColor = m.User.AvatarColor,
+                AvatarImage = m.User.AvatarImage,
+                Bio = m.User.Bio,
+                JobTitle = m.User.JobTitle,
+                Location = m.User.Location,
                 Role = m.Role,
                 JoinedAt = m.JoinedAt
             }).ToList(),
@@ -770,7 +791,14 @@ namespace FlowBoard.Api.Services
                 Id = a.User.Id,
                 FullName = a.User.FullName,
                 Email = a.User.Email,
-                AvatarUrl = a.User.AvatarUrl
+                AvatarUrl = a.User.AvatarUrl,
+                AvatarColor = a.User.AvatarColor,
+                AvatarImage = a.User.AvatarImage,
+                Bio = a.User.Bio,
+                JobTitle = a.User.JobTitle,
+                Location = a.User.Location,
+                Theme = a.User.Theme,
+                AccentColor = a.User.AccentColor
             }).ToList() ?? new(),
             Labels = c.CardLabels?.Select(cl => new LabelDto
             {

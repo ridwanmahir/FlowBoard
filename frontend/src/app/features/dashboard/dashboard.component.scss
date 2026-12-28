@@ -15,45 +15,47 @@
   50% { box-shadow: 0 0 0 6px rgba(34,197,94,0); }
 }
 .stat-card {
-  height: 100%; background: #fff; border: 1px solid #e6ebf2; border-radius: 16px;
+  height: 100%; background: var(--fb-surface); border: 1px solid var(--fb-border); border-radius: 16px;
   box-shadow: 0 4px 16px rgba(23,35,59,.06); padding: 1.1rem 1.15rem; position: relative;
 }
 .stat-value { font-size: 2rem; font-weight: 800; line-height: 1.05; }
 .stat-label { font-weight: 700; margin-top: .25rem; }
 .stat-hint { color: var(--fb-muted); font-size: .8rem; }
-.stat-danger .stat-value { color: #b91c1c; }
+.stat-danger .stat-value { color: #dc2626; }
+:host-context([data-theme="dark"]) .live-badge { background: #14532d; color: #bbf7d0; border-color: #166534; }
+:host-context([data-theme="dark"]) .live-badge.live-off { background: #713f12; color: #fde68a; border-color: #92400e; }
 .stat-warning .stat-value { color: #b45309; }
 .stat-donut { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .donut { width: 84px; height: 84px; transform: rotate(-90deg); }
 .donut circle { fill: none; stroke-width: 10; }
-.donut-track { stroke: #e6ebf2; }
-.donut-value { stroke: var(--fb-brand); stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.donut-track { stroke: var(--fb-surface-3); }
+.donut-value { stroke: var(--fb-accent); stroke-linecap: round; transition: stroke-dasharray .6s ease; }
 .donut-wrap { position: relative; width: 84px; height: 84px; }
 .donut-center { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: 800; }
 .dash-panel {
-  background: #fff; border: 1px solid #e6ebf2; border-radius: 16px;
+  background: var(--fb-surface); border: 1px solid var(--fb-border); border-radius: 16px;
   box-shadow: 0 4px 16px rgba(23,35,59,.06); padding: 1.3rem 1.4rem;
 }
-.board-progress { padding: .9rem 0; border-bottom: 1px solid #eef2f7; }
+.board-progress { padding: .9rem 0; border-bottom: 1px solid var(--fb-border); }
 .board-progress:last-child { border-bottom: 0; padding-bottom: 0; }
 .board-progress:first-of-type { padding-top: 0; }
 .board-progress-title {
   font-weight: 800; color: var(--fb-ink); text-decoration: none;
   display: inline-flex; align-items: center; gap: .55rem;
 }
-.board-progress-title:hover { color: var(--fb-brand); text-decoration: underline; }
+.board-progress-title:hover { color: var(--fb-accent-text); text-decoration: underline; }
 .board-swatch { width: 16px; height: 16px; border-radius: 5px; flex: none; box-shadow: inset 0 0 0 1px rgba(2,6,23,.15); }
-.fb-progress { display: flex; overflow: hidden; height: 12px; border-radius: 999px; background: #e9eef6; margin: .55rem 0 .35rem; }
+.fb-progress { display: flex; overflow: hidden; height: 12px; border-radius: 999px; background: var(--fb-surface-3); margin: .55rem 0 .35rem; }
 .fb-progress .progress-bar {
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--fb-brand), var(--fb-brand-2));
+  background: linear-gradient(90deg, var(--fb-accent), var(--fb-brand-2));
   transition: width .6s ease;
 }
 .bar-row { display: flex; align-items: center; gap: .7rem; margin-bottom: .55rem; }
 .bar-label { width: 118px; flex: none; font-weight: 700; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bar-track { flex: 1; height: 14px; background: #e9eef6; border-radius: 999px; overflow: hidden; }
+.bar-track { flex: 1; height: 14px; background: var(--fb-surface-3); border-radius: 999px; overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 999px; transition: width .6s ease; min-width: 0; }
-.bar-status { background: linear-gradient(90deg, #6366f1, #0891b2); }
+.bar-status { background: linear-gradient(90deg, var(--fb-accent), var(--fb-brand-2)); }
 .bar-urgent { background: #dc2626; }
 .bar-high { background: #f59e0b; }
 .bar-medium { background: #0ea5e9; }
@@ -62,7 +64,7 @@
 .dash-list { list-style: none; margin: 0; padding: 0; }
 .dash-list li {
   display: flex; align-items: center; gap: .7rem;
-  padding: .65rem 0; border-bottom: 1px solid #eef2f7;
+  padding: .65rem 0; border-bottom: 1px solid var(--fb-border);
 }
 .dash-list li:last-child { border-bottom: 0; padding-bottom: 0; }
 .dash-list li:first-child { padding-top: 0; }

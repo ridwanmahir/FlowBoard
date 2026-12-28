@@ -34,16 +34,22 @@ namespace FlowBoard.Api.Services
 
         public async Task<AuthResponseDto?> RegisterAsync(RegisterDto dto)
         {
-            if (await _context.Users.AnyAsync(u => u.Email == dto.Email))
+            if (await _context.Users.AnyAsync(u => u.Email == dto.Email.Trim()))
             {
                 return null; // Email already taken
             }
 
+            var email = dto.Email.Trim();
             var user = new User
             {
-                FullName = dto.FullName,
-                Email = dto.Email,
-                AvatarUrl = $"https://api.dicebear.com/7.x/avataaars/svg?seed={Uri.EscapeDataString(dto.Email)}"
+                FullName = dto.FullName.Trim(),
+                Email = email,
+                AvatarUrl = $"https://api.dicebear.com/7.x/avataaars/svg?seed={Uri.EscapeDataString(email)}",
+                AvatarColor = UserDefaults.PickAvatarColor(email),
+                Theme = "system",
+                AccentColor = UserDefaults.DefaultAccentColor,
+                EmailNotifications = true,
+                ChatNotifications = true
             };
 
             user.PasswordHash = _passwordHasher.HashPassword(user, dto.Password);
@@ -119,7 +125,14 @@ namespace FlowBoard.Api.Services
             Id = user.Id,
             FullName = user.FullName,
             Email = user.Email,
-            AvatarUrl = user.AvatarUrl
+            AvatarUrl = user.AvatarUrl,
+            AvatarColor = user.AvatarColor,
+            AvatarImage = user.AvatarImage,
+            Bio = user.Bio,
+            JobTitle = user.JobTitle,
+            Location = user.Location,
+            Theme = user.Theme,
+            AccentColor = user.AccentColor
         };
     }
 }

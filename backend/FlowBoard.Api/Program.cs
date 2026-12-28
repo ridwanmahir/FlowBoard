@@ -202,6 +202,22 @@ using (var scope = app.Services.CreateScope())
             CREATE INDEX IF NOT EXISTS ""IX_BoardMessages_BoardId_CreatedAt""
                 ON ""BoardMessages"" (""BoardId"", ""CreatedAt"");
         ");
+        // Profile/customize columns added after first launch. On a fresh
+        // database EnsureCreated already created them from the model, so
+        // every statement here is a no-op; on an existing database the
+        // defaults backfill current rows.
+        db.Database.ExecuteSqlRaw(@"
+            ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""Bio"" text;
+            ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""JobTitle"" text;
+            ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""Location"" text;
+            ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""AvatarColor"" text NOT NULL DEFAULT '#4f46e5';
+            ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""AvatarImage"" text;
+            ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""Theme"" text NOT NULL DEFAULT 'system';
+            ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""AccentColor"" text NOT NULL DEFAULT '#4f46e5';
+            ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""EmailNotifications"" boolean NOT NULL DEFAULT true;
+            ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""ChatNotifications"" boolean NOT NULL DEFAULT true;
+            ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""UpdatedAt"" timestamp with time zone NOT NULL DEFAULT now();
+        ");
         DbSeeder.SeedData(db);
     }
     catch (Exception ex)

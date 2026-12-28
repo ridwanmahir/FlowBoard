@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { UserMenuComponent } from '../../shared/user-menu.component';
 
 interface Section { heading: string; body: string[]; }
 interface Page {
@@ -18,7 +19,7 @@ interface Page {
 @Component({
   selector: 'app-info',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, UserMenuComponent],
   styleUrl: './info.component.scss',
   template: `
     <header class="app-header">
@@ -30,6 +31,7 @@ interface Page {
           <div class="d-flex align-items-center gap-2">
             <a *ngIf="authService.isLoggedIn()" routerLink="/dashboard" class="btn btn-ghost-light btn-sm">Dashboard</a>
             <a *ngIf="authService.isLoggedIn()" routerLink="/boards" class="btn btn-ghost-light btn-sm">My Boards</a>
+            <app-user-menu *ngIf="authService.isLoggedIn()"></app-user-menu>
             <a *ngIf="!authService.isLoggedIn()" routerLink="/login" class="btn btn-glass btn-sm">Log in</a>
             <a *ngIf="!authService.isLoggedIn()" routerLink="/register" class="btn btn-ghost-light btn-sm">Create account</a>
           </div>
@@ -182,7 +184,7 @@ const PAGES: Record<string, Page> = {
       {
         heading: 'Data we collect',
         body: [
-          'Account data: your name, email address and a securely hashed password (we never store your password in plain text).',
+          'Account data: your name, email address and a securely hashed password (we never store your password in plain text). If you customise your profile, we also store your bio, job title, location, avatar colour or uploaded photo, theme, accent colour and notification preferences.',
           'Workspace data: the boards, lists, cards, comments, chat messages, labels, due dates and activity history you create, plus board memberships and roles.',
           'Technical data: standard server logs (timestamps, request paths, error details) used to keep the service running and debug problems.'
         ]
@@ -270,14 +272,14 @@ const PAGES: Record<string, Page> = {
       {
         heading: 'What we store in your browser',
         body: [
-          'FlowBoard does not use advertising or tracking cookies. It uses browser local storage for two items: your JWT session token (flowboard_token) and a small profile snapshot (flowboard_user: name, email, avatar) so the interface can greet you without an extra request.',
+          'FlowBoard does not use advertising or tracking cookies. It uses browser local storage for your JWT session token (flowboard_token), a small profile snapshot (flowboard_user: name, email, avatar, theme) so the interface can greet you without an extra request, and your theme and accent colour choices (fb-theme, fb-accent) so the page renders in your colours straight away.',
           'These are strictly necessary for the app to work: without the token, the API and realtime hub cannot tell who you are.'
         ]
       },
       {
         heading: 'Third-party content',
         body: [
-          'Demo avatars are loaded from the DiceBear avatar service, which may receive your IP address when your browser fetches an avatar image. No other third-party trackers are embedded.'
+          'Avatars are coloured initials or a photo you upload, stored with your profile. No third-party trackers are embedded.'
         ]
       },
       {

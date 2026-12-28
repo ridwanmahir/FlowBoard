@@ -2,11 +2,12 @@ import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { UserMenuComponent } from '../../shared/user-menu.component';
 
 @Component({
   selector: 'app-not-found',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, UserMenuComponent],
   template: `
     <header class="app-header">
       <nav class="navbar px-3 px-md-4 py-2" aria-label="Main">
@@ -17,6 +18,7 @@ import { AuthService } from '../../core/services/auth.service';
           <div class="d-flex align-items-center gap-2">
             <a *ngIf="authService.isLoggedIn()" routerLink="/dashboard" class="btn btn-ghost-light btn-sm">Dashboard</a>
             <a *ngIf="authService.isLoggedIn()" routerLink="/boards" class="btn btn-glass btn-sm">My Boards</a>
+            <app-user-menu *ngIf="authService.isLoggedIn()"></app-user-menu>
             <a *ngIf="!authService.isLoggedIn()" routerLink="/login" class="btn btn-glass btn-sm">Log in</a>
           </div>
         </div>
