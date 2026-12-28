@@ -45,12 +45,22 @@ namespace FlowBoard.Api.Models
         public User User { get; set; } = null!;
     }
 
+    /// <summary>
+    /// A file attached to a task/card as proof of progress (screenshot,
+    /// document, data). Bytes live in Postgres (bytea): the Render free
+    /// disk is ephemeral, so files on disk would vanish on redeploy.
+    /// FileUrl is legacy (pre-attachment entity) and unused.
+    /// </summary>
     public class Attachment
     {
         public Guid Id { get; set; } = Guid.NewGuid();
         public Guid CardId { get; set; }
         public string FileName { get; set; } = string.Empty;
         public string FileUrl { get; set; } = string.Empty;
+        public string ContentType { get; set; } = "application/octet-stream";
+        public long SizeBytes { get; set; }
+        public byte[]? Data { get; set; }
+        public string? Caption { get; set; }
         public Guid UploadedById { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

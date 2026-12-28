@@ -62,6 +62,21 @@ namespace FlowBoard.Api.Data
             modelBuilder.Entity<BoardMessage>()
                 .HasIndex(m => new { m.BoardId, m.CreatedAt });
 
+            modelBuilder.Entity<Attachment>()
+                .HasOne(a => a.Card)
+                .WithMany(c => c.Attachments)
+                .HasForeignKey(a => a.CardId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<Attachment>()
+                .HasOne(a => a.UploadedBy)
+                .WithMany(u => u.Attachments)
+                .HasForeignKey(a => a.UploadedById)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Attachment>()
+                .HasIndex(a => new { a.CardId, a.CreatedAt });
+
             modelBuilder.Entity<Board>()
                 .HasOne(b => b.Owner)
                 .WithMany()

@@ -6,7 +6,8 @@ import { DragDropModule, CdkDragDrop, transferArrayItem, moveItemInArray } from 
 import { BoardService } from '../../core/services/board.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SignalRService } from '../../core/services/signalr.service';
-import { Board, BoardList, Card, Comment, Activity, BoardMessage, BoardMember } from '../../core/models/models';
+import { Board, BoardList, Card, Comment, Activity, BoardMessage, BoardMember, CardAttachment } from '../../core/models/models';
+import { HttpEventType } from '@angular/common/http';
 import { relativeTime, dayLabel, clockTime } from '../../shared/format';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { UserMenuComponent } from '../../shared/user-menu.component';
@@ -71,6 +72,12 @@ import { Subscription } from 'rxjs';
             💬 Chat
             <span *ngIf="unreadChat > 0" class="chat-unread-badge" [attr.aria-label]="unreadChat + ' unread messages'">{{ unreadChat > 99 ? '99+' : unreadChat }}</span>
           </button>
+          <button *ngIf="canReview && pendingCards.length" class="btn btn-sm btn-warning fw-semibold position-relative"
+                  data-bs-toggle="modal" data-bs-target="#pendingModal" [disabled]="!bootstrapReady"
+                  [attr.aria-label]="'Review ' + pendingCards.length + ' tasks awaiting approval'">
+            ⏳ Approvals
+            <span class="chat-unread-badge">{{ pendingCards.length }}</span>
+          </button>
           <button class="btn btn-sm btn-glass" data-bs-toggle="offcanvas" data-bs-target="#activityOffcanvas" data-bs-backdrop="false" data-bs-scroll="true" [disabled]="!bootstrapReady" data-bs-backdrop="false" data-bs-scroll="true" [disabled]="!bootstrapReady" (click)="loadActivities()">Board activity</button>
           <app-user-menu></app-user-menu>
         </div>
@@ -104,6 +111,9 @@ import { Subscription } from 'rxjs';
             <article *ngFor="let card of list.cards" class="card-item" cdkDrag [cdkDragDisabled]="!canEdit"
                      tabindex="0" role="button" [attr.aria-label]="'Open card ' + card.title"
                      (click)="openCardDetail(card)" (keydown.enter)="openCardDetail(card)" (keydown.space)="$event.preventDefault(); openCardDetail(card)">
+              <img *ngIf="card.coverAttachmentId && coverUrls.get(card.coverAttachmentId)"
+                   [src]="coverUrls.get(card.coverAttachmentId)" alt=""
+                   class="card-cover" loading="lazy">
               <div class="d-flex justify-content-between align-items-start mb-1">
                 <span class="fw-semibold small">{{ card.title }}</span>
                 <span class="chip flex-none" [ngClass]="{
@@ -121,6 +131,10 @@ import { Subscription } from 'rxjs';
                 <div class="d-flex align-items-center gap-2">
                   <span *ngIf="card.checklistTotalCount > 0" class="chip chip-due" title="Checklist progress">☑ {{ card.checklistCompletedCount }}/{{ card.checklistTotalCount }}</span>
                   <span *ngIf="card.commentsCount > 0" class="chip chip-due" [title]="card.commentsCount + ' comments'">💬 {{ card.commentsCount }}</span>
+                  <span *ngIf="card.attachmentsCount > 0" class="chip chip-due" [title]="card.attachmentsCount + ' attachment(s) — proof of progress'">📎 {{ card.attachmentsCount }}</span>
+                  <span *ngIf="card.approvalStatus === 1" class="chip bg-warning text-dark" title="Submitted — waiting for owner/manager approval. Not counted as done yet.">⏳ Pending approval</span>
+                  <span *ngIf="card.approvalStatus === 2" class="chip bg-success text-white" title="Approved by the owner/manager — counts as done.">✓ Approved</span>
+                  <span *ngIf="card.approvalStatus === 3" class="chip bg-danger text-white" [title]="'Sent back for changes' + (card.reviewNote ? ': ' + card.reviewNote : '')">↩ Rejected</span>
                   <span *ngIf="card.dueDate" class="chip chip-due flex-none" [ngClass]="dueClass(card.dueDate)"
                         [title]="'Due ' + (card.dueDate | date:'fullDate')">📅 {{ dueLabel(card.dueDate) }}</span>
                   <app-avatar *ngFor="let a of card.assignees.slice(0, 3)" [name]="a.fullName"
@@ -198,6 +212,79 @@ import { Subscription } from 'rxjs';
                   </div>
                 </div>
 
+
+                <!-- Attachments: proof of progress for this task -->
+                <div class="mt-4" (paste)="onAttachmentPaste($event)">
+                  <h3 class="h6 fw-bold">Attachments
+                    <span class="text-muted fw-normal small">— screenshots &amp; files as proof of progress</span>
+                  </h3>
+                  <div *ngIf="canEdit" class="attach-drop" [class.dragging]="draggingFiles"
+                       (dragover)="$event.preventDefault(); draggingFiles = true"
+                       (dragleave)="draggingFiles = false"
+                       (drop)="onAttachmentDrop($event)">
+                    <p class="mb-1 fw-semibold">Drag &amp; drop files here, paste a screenshot (Ctrl+V), or</p>
+                    <label class="btn btn-sm btn-outline-primary mb-1">
+                      Browse files
+                      <input type="file" class="visually-hidden" multiple
+                             accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.md,.csv,.docx,.xlsx,.pptx,.zip"
+                             (change)="onAttachmentPick($event)">
+                    </label>
+                    <div class="form-text">Images, PDF, text/CSV, Office docs or ZIP · max 5 MB each · up to 20 per task</div>
+                    <label class="visually-hidden" for="attach-caption">Caption for the next upload (optional)</label>
+                    <input id="attach-caption" class="form-control form-control-sm mt-2" [(ngModel)]="attachmentCaption"
+                           maxlength="200" placeholder="Caption for next upload (optional), e.g. Login page working">
+                  </div>
+                  <p *ngIf="!canEdit" class="small text-muted">You have view-only access: you can view and download attachments, but not upload.</p>
+                  <div *ngFor="let up of uploads" class="attach-upload" role="status">
+                    <span class="small fw-semibold text-truncate">{{ up.name }}</span>
+                    <div class="progress flex-grow-1" role="progressbar" [attr.aria-valuenow]="up.percent" aria-valuemin="0" aria-valuemax="100">
+                      <div class="progress-bar" [style.width.%]="up.percent"></div>
+                    </div>
+                    <span class="small text-muted">{{ up.error ? 'Failed' : up.percent + '%' }}</span>
+                    <span *ngIf="up.error" class="small text-danger w-100">{{ up.error }}</span>
+                  </div>
+                  <div *ngIf="attachmentsLoading" class="text-center py-3" role="status">
+                    <div class="spinner-border spinner-border-sm text-primary"></div>
+                    <p class="text-muted small mt-2 mb-0">Loading attachments…</p>
+                  </div>
+                  <div *ngIf="attachmentsError" class="alert alert-danger py-2" role="alert">
+                    {{ attachmentsError }}
+                    <button class="btn btn-sm btn-outline-danger ms-2" (click)="loadAttachments()">Retry</button>
+                  </div>
+                  <div *ngIf="!attachmentsLoading && !attachmentsError && attachments.length === 0" class="empty-note mb-3">
+                    No attachments yet. Add a screenshot or file to show progress on this task before submitting it for approval.
+                  </div>
+                  <div class="attach-gallery" *ngIf="imageAttachments.length">
+                    <figure *ngFor="let att of imageAttachments; let i = index" class="attach-thumb">
+                      <button type="button" class="attach-thumb-btn" (click)="openLightbox(i)"
+                              [attr.aria-label]="'View ' + att.fileName + ' full size'"
+                              [title]="att.fileName + ' — uploaded by ' + att.uploadedByName">
+                        <img *ngIf="thumbUrls.get(att.id)" [src]="thumbUrls.get(att.id)" [alt]="att.caption || att.fileName" loading="lazy">
+                        <span *ngIf="!thumbUrls.get(att.id)" class="attach-thumb-loading">🖼</span>
+                      </button>
+                      <figcaption class="small text-truncate" [title]="att.caption || att.fileName">{{ att.caption || att.fileName }}</figcaption>
+                    </figure>
+                  </div>
+                  <ul class="attach-list" *ngIf="attachments.length">
+                    <li *ngFor="let att of attachments">
+                      <span class="attach-icon" aria-hidden="true">{{ fileIcon(att) }}</span>
+                      <span class="flex-grow-1 attach-meta">
+                        <span class="fw-semibold small d-block text-truncate" [title]="att.fileName">{{ att.fileName }}</span>
+                        <span class="small text-muted">
+                          {{ formatSize(att.sizeBytes) }} · {{ att.uploadedByName }} ·
+                          <span [title]="att.createdAt | date:'medium'">{{ relativeTime(att.createdAt) }}</span>
+                          <span *ngIf="att.caption"> · “{{ att.caption }}”</span>
+                        </span>
+                      </span>
+                      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="downloadAttachment(att)"
+                              [attr.aria-label]="'Download ' + att.fileName">Download</button>
+                      <button *ngIf="canDeleteAttachment(att)" type="button" class="btn btn-sm btn-outline-danger"
+                              (click)="deleteAttachment(att)"
+                              [attr.aria-label]="'Delete ' + att.fileName">Delete</button>
+                    </li>
+                  </ul>
+                </div>
+
                 <!-- Comments Section -->
                 <div class="mt-4">
                   <h3 class="h6 fw-bold">Comments</h3>
@@ -243,6 +330,49 @@ import { Subscription } from 'rxjs';
               </div>
 
               <div class="col-md-4 card-sidebar">
+                <div class="approval-box mb-3" [ngClass]="'approval-' + selectedCard.approvalStatus">
+                  <span class="form-label fw-semibold small text-muted d-block">Manager approval</span>
+                  <p class="small mb-2" *ngIf="selectedCard.approvalStatus === 0">
+                    Not submitted. When the work is ready, attach proof above and submit it —
+                    it only counts as <strong>done</strong> after the owner/manager approves.
+                  </p>
+                  <p class="small mb-2" *ngIf="selectedCard.approvalStatus === 1">
+                    ⏳ <strong>Awaiting approval</strong>
+                    <span *ngIf="selectedCard.submittedById">from {{ memberName(selectedCard.submittedById) }}</span>
+                    <span *ngIf="selectedCard.submittedAt"> · {{ relativeTime(selectedCard.submittedAt) }}</span>.
+                    Not counted as done yet.
+                  </p>
+                  <p class="small mb-2" *ngIf="selectedCard.approvalStatus === 2">
+                    ✓ <strong>Approved</strong>
+                    <span *ngIf="selectedCard.reviewedById">by {{ memberName(selectedCard.reviewedById) }}</span>
+                    <span *ngIf="selectedCard.reviewedAt"> · {{ relativeTime(selectedCard.reviewedAt) }}</span>.
+                    This task counts as done.
+                    <span *ngIf="selectedCard.reviewNote" class="d-block mt-1">“{{ selectedCard.reviewNote }}”</span>
+                  </p>
+                  <p class="small mb-2" *ngIf="selectedCard.approvalStatus === 3">
+                    ↩ <strong>Sent back for changes</strong>
+                    <span *ngIf="selectedCard.reviewedById">by {{ memberName(selectedCard.reviewedById) }}</span>.
+                    <span *ngIf="selectedCard.reviewNote" class="d-block mt-1">“{{ selectedCard.reviewNote }}”</span>
+                    Fix it, add fresh proof, and resubmit.
+                  </p>
+                  <button *ngIf="canEdit && (selectedCard.approvalStatus === 0 || selectedCard.approvalStatus === 3)"
+                          class="btn btn-sm btn-primary w-100" (click)="submitForApproval()" [disabled]="busy">
+                    {{ selectedCard.approvalStatus === 3 ? 'Resubmit for approval' : 'Submit for approval' }}
+                  </button>
+                  <ng-container *ngIf="selectedCard.approvalStatus === 1">
+                    <ng-container *ngIf="canReviewSelected">
+                      <label class="visually-hidden" for="review-note">Review note (required to reject)</label>
+                      <textarea id="review-note" class="form-control form-control-sm mb-2" rows="2" maxlength="500"
+                                [(ngModel)]="reviewNote" placeholder="Review note — required if rejecting"></textarea>
+                      <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-success flex-grow-1" (click)="reviewSelected(true)" [disabled]="busy">✓ Approve</button>
+                        <button class="btn btn-sm btn-outline-danger flex-grow-1" (click)="reviewSelected(false)" [disabled]="busy">↩ Reject</button>
+                      </div>
+                    </ng-container>
+                    <p *ngIf="!canReviewSelected" class="small text-muted mb-0">{{ reviewBlockedReason }}</p>
+                  </ng-container>
+                </div>
+
                 <div class="mb-3" *ngIf="canEdit">
                   <label class="form-label fw-semibold small text-muted" for="card-move">Move card to list</label>
                   <select id="card-move" class="form-select form-select-sm" (change)="moveSelectedCard($any($event.target).value)">
@@ -287,6 +417,60 @@ import { Subscription } from 'rxjs';
                 <button *ngIf="canEdit" class="btn btn-outline-danger btn-sm w-100 mt-3" (click)="deleteCard(selectedCard)">Delete this card</button>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- Attachment lightbox -->
+    <div *ngIf="lightboxIndex !== null && imageAttachments[lightboxIndex]" class="lightbox"
+         role="dialog" aria-modal="true" [attr.aria-label]="'Viewing ' + imageAttachments[lightboxIndex].fileName"
+         (click)="lightboxIndex = null">
+      <button type="button" class="btn-close btn-close-white lightbox-close" aria-label="Close image viewer"
+              (click)="lightboxIndex = null"></button>
+      <button *ngIf="imageAttachments.length > 1" type="button" class="lightbox-nav lightbox-prev"
+              aria-label="Previous image" (click)="$event.stopPropagation(); stepLightbox(-1)">‹</button>
+      <figure class="lightbox-figure" (click)="$event.stopPropagation()">
+        <img [src]="thumbUrls.get(imageAttachments[lightboxIndex].id)"
+             [alt]="imageAttachments[lightboxIndex].caption || imageAttachments[lightboxIndex].fileName">
+        <figcaption>
+          <strong>{{ imageAttachments[lightboxIndex].caption || imageAttachments[lightboxIndex].fileName }}</strong>
+          <span> · {{ imageAttachments[lightboxIndex].uploadedByName }} ·
+            {{ relativeTime(imageAttachments[lightboxIndex].createdAt) }} ·
+            {{ lightboxIndex + 1 }} of {{ imageAttachments.length }}</span>
+        </figcaption>
+      </figure>
+      <button *ngIf="imageAttachments.length > 1" type="button" class="lightbox-nav lightbox-next"
+              aria-label="Next image" (click)="$event.stopPropagation(); stepLightbox(1)">›</button>
+    </div>
+
+    <!-- Pending approvals queue (owner/admin) -->
+    <div class="modal fade" id="pendingModal" tabindex="-1" aria-labelledby="pendingTitle">
+      <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h2 class="modal-title h5 fw-bold" id="pendingTitle">⏳ Awaiting your approval ({{ pendingCards.length }})</h2>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p class="small text-muted">Submitted work does not count as done until you approve it. Open a card to see its attachments (proof of progress) before deciding.</p>
+            <p *ngIf="pendingCards.length === 0" class="empty-note mb-0">Nothing awaiting approval. 🎉</p>
+            <ul class="attach-list" *ngIf="pendingCards.length">
+              <li *ngFor="let card of pendingCards">
+                <span class="flex-grow-1 attach-meta">
+                  <button type="button" class="name-btn fw-semibold text-start" data-bs-dismiss="modal"
+                          (click)="openCardDetail(card)">{{ card.title }}</button>
+                  <span class="small text-muted d-block">
+                    Submitted<span *ngIf="card.submittedById"> by {{ memberName(card.submittedById) }}</span>
+                    <span *ngIf="card.submittedAt"> · {{ relativeTime(card.submittedAt) }}</span>
+                    · 📎 {{ card.attachmentsCount }} attachment{{ card.attachmentsCount === 1 ? '' : 's' }}
+                  </span>
+                </span>
+                <button type="button" class="btn btn-sm btn-success" (click)="quickReview(card, true)" [disabled]="busy">✓ Approve</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" (click)="quickReview(card, false)" [disabled]="busy">↩ Reject</button>
+              </li>
+            </ul>
           </div>
         </div>
       </div>
@@ -469,6 +653,16 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
 
   selectedCard: Card | null = null;
   cardComments: Comment[] = [];
+  attachments: CardAttachment[] = [];
+  attachmentsLoading = false;
+  attachmentsError = '';
+  attachmentCaption = '';
+  draggingFiles = false;
+  uploads: { name: string; percent: number; error?: string }[] = [];
+  thumbUrls = new Map<string, string>();
+  coverUrls = new Map<string, string>();
+  lightboxIndex: number | null = null;
+  reviewNote = '';
   newCommentText = '';
 
   inviteEmail = '';
@@ -562,6 +756,20 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
         if (this.selectedCard && comment.cardId === this.selectedCard.id
             && !this.cardComments.some(c => c.id === comment.id)) {
           this.cardComments = [...this.cardComments, comment];
+        }
+      }));
+      this.subs.add(this.signalRService.attachmentChanged$.subscribe(() => {
+        this.loadBoard();
+        if (this.selectedCard) this.loadAttachments();
+      }));
+      this.subs.add(this.signalRService.approvalChanged$.subscribe(() => {
+        this.loadBoard();
+        if (this.selectedCard) {
+          const id = this.selectedCard.id;
+          this.boardService.getCard(id).subscribe({
+            next: (card) => { if (this.selectedCard?.id === id) this.selectedCard = card; },
+            error: () => undefined
+          });
         }
       }));
       // Preload chat so the unread badge is accurate before first open.
@@ -817,6 +1025,7 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
         this.board = data;
         this.loading = false;
         this.connectedDropLists = data.lists.map(l => l.id);
+        this.loadCovers(data);
       },
       error: (err) => {
         this.loading = false;
@@ -900,6 +1109,10 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     this.commentsError = '';
     this.commentsLoading = true;
     this.cardSavedNote = '';
+    this.reviewNote = '';
+    this.attachments = [];
+    this.uploads = [];
+    this.loadAttachments();
     this.boardService.getComments(card.id).subscribe({
       next: (comments) => { this.cardComments = comments; this.commentsLoading = false; },
       error: () => {
@@ -996,6 +1209,235 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
         this.loadBoard();
       },
       error: this.fail('post a comment')
+    });
+  }
+
+
+  // ---- Attachments & approval ----
+
+  get myRole(): number | null {
+    const me = this.authService.currentUser();
+    return this.board?.members.find(m => m.userId === me?.id)?.role ?? null;
+  }
+  get canReview(): boolean { return this.myRole !== null && this.myRole <= 1; }
+  get pendingCards(): Card[] {
+    return (this.board?.lists ?? []).flatMap(l => l.cards)
+      .filter(c => c.approvalStatus === 1)
+      .sort((a, b) => (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''));
+  }
+  get canReviewSelected(): boolean {
+    if (!this.canReview || !this.selectedCard) return false;
+    // Admins cannot approve their own submission; the owner can.
+    return !(this.selectedCard.submittedById === this.authService.currentUser()?.id && this.myRole !== 0);
+  }
+  get reviewBlockedReason(): string {
+    if (this.selectedCard?.submittedById === this.authService.currentUser()?.id && this.myRole === 1) {
+      return 'You submitted this work — another manager must review it (admins cannot approve their own submissions).';
+    }
+    return 'Only the board owner or an admin (manager) can approve or reject this work.';
+  }
+  memberName(userId: string): string {
+    return this.board?.members.find(m => m.userId === userId)?.fullName ?? 'a teammate';
+  }
+  get imageAttachments(): CardAttachment[] {
+    return this.attachments.filter(a => a.isImage);
+  }
+
+  private loadCovers(board: Board): void {
+    for (const list of board.lists) {
+      for (const card of list.cards) {
+        const coverId = card.coverAttachmentId;
+        if (coverId && !this.coverUrls.has(coverId)) {
+          this.boardService.downloadAttachment(coverId, true).subscribe({
+            next: (blob) => this.coverUrls.set(coverId, URL.createObjectURL(blob)),
+            error: () => undefined
+          });
+        }
+      }
+    }
+  }
+
+  loadAttachments(): void {
+    if (!this.selectedCard) return;
+    const cardId = this.selectedCard.id;
+    this.attachmentsLoading = true;
+    this.attachmentsError = '';
+    this.boardService.getAttachments(cardId).subscribe({
+      next: (attachments) => {
+        if (this.selectedCard?.id !== cardId) return;
+        this.attachments = attachments;
+        this.attachmentsLoading = false;
+        for (const att of attachments.filter(a => a.isImage)) {
+          if (!this.thumbUrls.has(att.id)) {
+            this.boardService.downloadAttachment(att.id, true).subscribe({
+              next: (blob) => this.thumbUrls.set(att.id, URL.createObjectURL(blob)),
+              error: () => undefined
+            });
+          }
+        }
+      },
+      error: () => {
+        this.attachmentsLoading = false;
+        this.attachmentsError = 'Attachments could not be loaded.';
+      }
+    });
+  }
+
+  onAttachmentPick(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (input.files?.length) this.uploadFiles(Array.from(input.files));
+    input.value = '';
+  }
+
+  onAttachmentDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.draggingFiles = false;
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (files.length) this.uploadFiles(files);
+  }
+
+  onAttachmentPaste(event: ClipboardEvent): void {
+    if (!this.canEdit) return;
+    const files = Array.from(event.clipboardData?.files ?? []);
+    if (files.length) {
+      event.preventDefault();
+      this.uploadFiles(files.map((f, i) =>
+        f.name && f.name !== 'image.png' ? f
+          : new File([f], `screenshot-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}${i ? '-' + i : ''}.png`, { type: f.type })));
+    }
+  }
+
+  private uploadFiles(files: File[]): void {
+    if (!this.selectedCard || !this.canEdit) return;
+    const cardId = this.selectedCard.id;
+    for (const file of files) {
+      const entry = { name: file.name, percent: 0, error: undefined as string | undefined };
+      this.uploads = [...this.uploads, entry];
+      this.boardService.uploadAttachment(cardId, file, this.attachmentCaption.trim() || undefined).subscribe({
+        next: (event) => {
+          if (event.type === HttpEventType.UploadProgress && event.total) {
+            entry.percent = Math.round(100 * event.loaded / event.total);
+          } else if (event.type === HttpEventType.Response) {
+            entry.percent = 100;
+            this.attachmentCaption = '';
+            setTimeout(() => { this.uploads = this.uploads.filter(u => u !== entry); }, 1500);
+            this.loadAttachments();
+            this.loadBoard();
+          }
+        },
+        error: (err) => {
+          entry.error = err.error?.message
+            || (err.status === 403 ? 'You do not have permission to upload to this board.'
+              : 'Upload failed. Check the file type/size and try again.');
+        }
+      });
+    }
+  }
+
+  downloadAttachment(att: CardAttachment): void {
+    this.boardService.downloadAttachment(att.id).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = att.fileName;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      },
+      error: () => this.showToast('error', 'That attachment could not be downloaded.')
+    });
+  }
+
+  canDeleteAttachment(att: CardAttachment): boolean {
+    return this.canEdit && (att.uploadedById === this.authService.currentUser()?.id || this.canReview);
+  }
+
+  deleteAttachment(att: CardAttachment): void {
+    if (!confirm(`Delete the attachment “${att.fileName}”? This cannot be undone.`)) return;
+    this.boardService.deleteAttachment(att.id).subscribe({
+      next: () => {
+        this.showToast('success', 'Attachment deleted.');
+        this.loadAttachments();
+        this.loadBoard();
+      },
+      error: this.fail('delete this attachment')
+    });
+  }
+
+  openLightbox(index: number): void { this.lightboxIndex = index; }
+  stepLightbox(delta: number): void {
+    if (this.lightboxIndex === null) return;
+    const count = this.imageAttachments.length;
+    this.lightboxIndex = (this.lightboxIndex + delta + count) % count;
+  }
+
+  fileIcon(att: CardAttachment): string {
+    if (att.isImage) return '🖼';
+    if (att.contentType === 'application/pdf') return '📕';
+    if (att.contentType === 'application/zip') return '🗜';
+    if (att.contentType.startsWith('text/')) return '📄';
+    return '📎';
+  }
+
+  formatSize(bytes: number): string {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  submitForApproval(): void {
+    if (!this.selectedCard || this.busy) return;
+    if (this.attachments.length === 0 &&
+        !confirm('No attachments yet. Screenshots/files are the proof of progress your manager reviews. Submit without proof anyway?')) {
+      return;
+    }
+    this.busy = true;
+    this.boardService.submitForApproval(this.selectedCard.id).subscribe({
+      next: (card) => {
+        this.busy = false;
+        this.selectedCard = card;
+        this.showToast('success', 'Submitted ⏳ — the owner/manager will approve or send it back. It counts as done only after approval.');
+        this.loadBoard();
+      },
+      error: this.fail('submit this task')
+    });
+  }
+
+  reviewSelected(approve: boolean): void {
+    if (!this.selectedCard || this.busy) return;
+    if (!approve && !this.reviewNote.trim()) {
+      this.showToast('error', 'Add a note explaining what needs to change before rejecting.');
+      document.getElementById('review-note')?.focus();
+      return;
+    }
+    this.busy = true;
+    this.boardService.reviewCard(this.selectedCard.id, approve, this.reviewNote.trim() || undefined).subscribe({
+      next: (card) => {
+        this.busy = false;
+        this.selectedCard = card;
+        this.reviewNote = '';
+        this.showToast('success', approve ? 'Approved ✓ — this task now counts as done.' : 'Sent back for changes ↩ with your note.');
+        this.loadBoard();
+      },
+      error: this.fail(approve ? 'approve this task' : 'reject this task')
+    });
+  }
+
+  quickReview(card: Card, approve: boolean): void {
+    if (this.busy) return;
+    let note: string | undefined;
+    if (!approve) {
+      note = prompt(`Why is “${card.title}” being sent back? (required)`)?.trim() || undefined;
+      if (!note) return;
+    }
+    this.busy = true;
+    this.boardService.reviewCard(card.id, approve, note).subscribe({
+      next: () => {
+        this.busy = false;
+        this.showToast('success', approve ? `Approved ✓ “${card.title}” counts as done.` : `Sent back ↩ “${card.title}”.`);
+        this.loadBoard();
+      },
+      error: this.fail(approve ? 'approve this task' : 'reject this task')
     });
   }
 

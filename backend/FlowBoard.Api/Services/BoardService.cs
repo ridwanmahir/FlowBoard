@@ -43,6 +43,18 @@ namespace FlowBoard.Api.Services
         Task<BoardMessageDto?> AddBoardMessageAsync(Guid boardId, CreateBoardMessageDto dto, Guid userId);
         Task<List<Guid>> GetBoardMemberIdsAsync(Guid boardId);
         Task<Guid?> GetCardBoardIdAsync(Guid cardId);
+
+        // Task attachments (proof of progress, bytes in Postgres)
+        Task<List<CardAttachmentDto>?> GetAttachmentsAsync(Guid cardId, Guid userId);
+        Task<AttachmentResult> AddAttachmentAsync(Guid cardId, Guid userId, string fileName, string contentType, byte[] data, string? caption);
+        Task<AttachmentResult> DeleteAttachmentAsync(Guid attachmentId, Guid userId);
+        Task<AttachmentDownload?> DownloadAttachmentAsync(Guid attachmentId, Guid userId);
+
+        // Manager approval workflow
+        Task<(CardDto? Card, int Status, string? Error, Guid? BoardId)> SubmitCardForApprovalAsync(Guid cardId, Guid userId);
+        Task<(CardDto? Card, int Status, string? Error, Guid? BoardId)> ReviewCardAsync(Guid cardId, Guid userId, bool approve, string? note);
+
+        Task<MemberProgressReportDto> GetMemberProgressAsync(Guid userId, Guid? boardId, int? days);
     }
 
     public class BoardService : IBoardService
@@ -70,7 +82,7 @@ namespace FlowBoard.Api.Services
                 .OrderByDescending(b => b.CreatedAt)
                 .ToListAsync();
 
-            return boards.Select(MapToBoardResponse).ToList();
+            return boards.Select(b => MapToBoardResponse(b)).ToList();
         }
 
         public async Task<BoardResponseDto?> GetBoardByIdAsync(Guid boardId, Guid userId)
@@ -99,8 +111,9 @@ namespace FlowBoard.Api.Services
 
             if (board == null) return null;
 
-            var response = MapToBoardResponse(board);
-            return response;
+            var cardIds = board.Lists.SelectMany(l => l.Cards).Select(c => c.Id).ToList();
+            var attachmentMeta = await GetAttachmentMetaAsync(cardIds);
+            return MapToBoardResponse(board, attachmentMeta);
         }
 
         public async Task<BoardResponseDto> CreateBoardAsync(CreateBoardDto dto, Guid userId)
@@ -309,7 +322,8 @@ namespace FlowBoard.Api.Services
             var role = await GetUserRoleAsync(card.List.BoardId, userId);
             if (role == null) return null;
 
-            return MapToCardDto(card);
+            var meta = await GetAttachmentMetaAsync(new List<Guid> { card.Id });
+            return MapToCardDto(card, meta);
         }
 
         public async Task<bool> UpdateCardAsync(Guid cardId, UpdateCardDto dto, Guid userId)
@@ -362,6 +376,45 @@ namespace FlowBoard.Api.Services
             card.UpdatedAt = DateTime.UtcNow;
 
             LogActivity(targetList.BoardId, userId, "Moved Card", $"Moved card '{card.Title}' to '{targetList.Title}'");
+
+            // Approval workflow: moving into a Done-like list submits the
+            // work. Members wait for owner/manager approval; an Owner/Admin
+            // moving it approves it themselves (labelled in activity).
+            // Moving an approved/pending card OUT of Done reopens it.
+            if (IsDoneList(targetList.Title) && card.ApprovalStatus != ApprovalStatus.Approved)
+            {
+                if (role == BoardRole.Owner || role == BoardRole.Admin)
+                {
+                    card.ApprovalStatus = ApprovalStatus.Approved;
+                    card.SubmittedById ??= userId;
+                    card.SubmittedAt ??= DateTime.UtcNow;
+                    card.ReviewedById = userId;
+                    card.ReviewedAt = DateTime.UtcNow;
+                    card.ReviewNote = "Approved by manager moving the card to Done.";
+                    LogActivity(targetList.BoardId, userId, "Approved", $"Approved '{card.Title}' (manager moved it to '{targetList.Title}')");
+                }
+                else if (card.ApprovalStatus != ApprovalStatus.PendingApproval)
+                {
+                    card.ApprovalStatus = ApprovalStatus.PendingApproval;
+                    card.SubmittedById = userId;
+                    card.SubmittedAt = DateTime.UtcNow;
+                    card.ReviewedById = null;
+                    card.ReviewedAt = null;
+                    card.ReviewNote = null;
+                    LogActivity(targetList.BoardId, userId, "Submitted for approval", $"Submitted '{card.Title}' for owner/manager approval");
+                }
+            }
+            else if (!IsDoneList(targetList.Title) &&
+                     card.ApprovalStatus is ApprovalStatus.Approved or ApprovalStatus.PendingApproval)
+            {
+                card.ApprovalStatus = ApprovalStatus.NotSubmitted;
+                card.SubmittedById = null;
+                card.SubmittedAt = null;
+                card.ReviewedById = null;
+                card.ReviewedAt = null;
+                card.ReviewNote = null;
+                LogActivity(targetList.BoardId, userId, "Reopened", $"Reopened '{card.Title}' — approval reset, it must be submitted and approved again");
+            }
             await _context.SaveChangesAsync();
             return true;
         }
@@ -562,9 +615,9 @@ namespace FlowBoard.Api.Services
             };
         }
 
-        // A task counts as completed when it sits in a Done-like list
-        // (title contains done / complete / finished). The dashboard UI
-        // states this definition so the numbers are never ambiguous.
+        // A task counts as completed ONLY when the board owner/manager has
+        // approved it (ApprovalStatus.Approved). Sitting in a Done list
+        // means submitted/pending, not done. The UI states this everywhere.
         private static bool IsDoneList(string title)
         {
             var t = title.Trim().ToLowerInvariant();
@@ -618,7 +671,7 @@ namespace FlowBoard.Api.Services
 
                 foreach (var list in board.Lists.OrderBy(l => l.Position))
                 {
-                    var done = IsDoneList(list.Title);
+                    var listIsDone = IsDoneList(list.Title);
                     statusCounts[list.Title] = statusCounts.GetValueOrDefault(list.Title) + list.Cards.Count;
 
                     foreach (var card in list.Cards)
@@ -626,6 +679,13 @@ namespace FlowBoard.Api.Services
                         progress.TotalTasks++;
                         dto.TotalTasks++;
                         priorityCounts[card.Priority.ToString()]++;
+                        var done = card.ApprovalStatus == ApprovalStatus.Approved;
+                        var pending = card.ApprovalStatus == ApprovalStatus.PendingApproval;
+                        if (pending)
+                        {
+                            progress.PendingApprovalTasks++;
+                            dto.PendingApprovalTasks++;
+                        }
 
                         var overdue = !done && card.DueDate.HasValue && card.DueDate.Value < now;
                         if (done)
@@ -678,6 +738,7 @@ namespace FlowBoard.Api.Services
                             else
                             {
                                 entry.OpenTasks++;
+                                if (pending) entry.PendingApprovalTasks++;
                                 if (overdue) entry.OverdueTasks++;
                             }
                         }
@@ -724,6 +785,459 @@ namespace FlowBoard.Api.Services
             return dto;
         }
 
+
+        // ---------------- Task attachments ----------------
+
+        public const long MaxAttachmentBytes = 5 * 1024 * 1024;
+        public const int MaxAttachmentsPerCard = 20;
+
+        private static readonly Dictionary<string, string> AllowedAttachmentTypes = new()
+        {
+            [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg",
+            [".gif"] = "image/gif", [".webp"] = "image/webp",
+            [".pdf"] = "application/pdf",
+            [".txt"] = "text/plain", [".md"] = "text/markdown", [".csv"] = "text/csv",
+            [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            [".pptx"] = "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            [".zip"] = "application/zip"
+        };
+
+        private async Task<Dictionary<Guid, (int Count, Guid? CoverId)>> GetAttachmentMetaAsync(List<Guid> cardIds)
+        {
+            var result = new Dictionary<Guid, (int, Guid?)>();
+            if (cardIds.Count == 0) return result;
+            // Metadata projection only — never pull the bytea payloads here.
+            var rows = await _context.Attachments.AsNoTracking()
+                .Where(a => cardIds.Contains(a.CardId))
+                .OrderBy(a => a.CreatedAt)
+                .Select(a => new { a.Id, a.CardId, a.ContentType })
+                .ToListAsync();
+            foreach (var group in rows.GroupBy(r => r.CardId))
+            {
+                var cover = group.FirstOrDefault(r => r.ContentType.StartsWith("image/"))?.Id;
+                result[group.Key] = (group.Count(), cover);
+            }
+            return result;
+        }
+
+        private static CardAttachmentDto MapAttachment(Attachment a, Guid boardId) => new()
+        {
+            Id = a.Id,
+            CardId = a.CardId,
+            BoardId = boardId,
+            FileName = a.FileName,
+            ContentType = a.ContentType,
+            SizeBytes = a.SizeBytes,
+            Caption = a.Caption,
+            IsImage = a.ContentType.StartsWith("image/"),
+            UploadedById = a.UploadedById,
+            UploadedByName = a.UploadedBy?.FullName ?? string.Empty,
+            UploadedByAvatarColor = a.UploadedBy?.AvatarColor ?? "#4f46e5",
+            UploadedByAvatarImage = a.UploadedBy?.AvatarImage,
+            CreatedAt = a.CreatedAt
+        };
+
+        public async Task<List<CardAttachmentDto>?> GetAttachmentsAsync(Guid cardId, Guid userId)
+        {
+            var card = await _context.Cards.Include(c => c.List).AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == cardId);
+            if (card == null) return null;
+            var role = await GetUserRoleAsync(card.List.BoardId, userId);
+            if (role == null) return null;
+            var rows = await _context.Attachments.AsNoTracking()
+                .Include(a => a.UploadedBy)
+                .Where(a => a.CardId == cardId)
+                .OrderBy(a => a.CreatedAt)
+                .Select(a => new Attachment
+                {
+                    Id = a.Id, CardId = a.CardId, FileName = a.FileName,
+                    ContentType = a.ContentType, SizeBytes = a.SizeBytes,
+                    Caption = a.Caption, UploadedById = a.UploadedById,
+                    CreatedAt = a.CreatedAt, UploadedBy = a.UploadedBy
+                })
+                .ToListAsync();
+            return rows.Select(a => MapAttachment(a, card.List.BoardId)).ToList();
+        }
+
+        private static string SanitizeFileName(string? name)
+        {
+            var fileName = System.IO.Path.GetFileName((name ?? "file").Trim());
+            var cleaned = new string(fileName.Select(ch =>
+                char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_' or ' ' ? ch : '_').ToArray()).Trim();
+            if (cleaned.Length == 0 || cleaned == ".") cleaned = "file";
+            return cleaned.Length > 120 ? cleaned[..120] : cleaned;
+        }
+
+        private static bool MagicMatches(string ext, byte[] d)
+        {
+            bool Starts(params byte[] sig) => d.Length >= sig.Length && sig.SequenceEqual(d.Take(sig.Length));
+            return ext switch
+            {
+                ".png" => Starts(0x89, 0x50, 0x4E, 0x47),
+                ".jpg" or ".jpeg" => Starts(0xFF, 0xD8, 0xFF),
+                ".gif" => Starts((byte)'G', (byte)'I', (byte)'F', (byte)'8'),
+                ".webp" => d.Length >= 12 && Starts((byte)'R', (byte)'I', (byte)'F', (byte)'F')
+                           && d[8] == 'W' && d[9] == 'E' && d[10] == 'B' && d[11] == 'P',
+                ".pdf" => Starts((byte)'%', (byte)'P', (byte)'D', (byte)'F'),
+                ".zip" or ".docx" or ".xlsx" or ".pptx" => Starts(0x50, 0x4B),
+                _ => true // text formats checked by content sniff below
+            };
+        }
+
+        public async Task<AttachmentResult> AddAttachmentAsync(Guid cardId, Guid userId, string fileName, string contentType, byte[] data, string? caption)
+        {
+            var card = await _context.Cards.Include(c => c.List).FirstOrDefaultAsync(c => c.Id == cardId);
+            if (card == null) return new() { StatusCode = 404, Error = "Task not found." };
+            var boardId = card.List.BoardId;
+            var role = await GetUserRoleAsync(boardId, userId);
+            if (role == null) return new() { StatusCode = 404, Error = "Task not found.", BoardId = boardId };
+            if (role == BoardRole.Viewer)
+                return new() { StatusCode = 403, Error = "Viewers can view and download attachments, but cannot upload.", BoardId = boardId };
+
+            var safeName = SanitizeFileName(fileName);
+            var ext = System.IO.Path.GetExtension(safeName).ToLowerInvariant();
+            if (!AllowedAttachmentTypes.TryGetValue(ext, out var canonicalType))
+                return new() { StatusCode = 400, Error = "That file type is not allowed. Upload an image (PNG/JPG/GIF/WebP), PDF, text/CSV/Markdown, Office document or ZIP.", BoardId = boardId };
+            if (data.Length == 0)
+                return new() { StatusCode = 400, Error = "The file is empty.", BoardId = boardId };
+            if (data.Length > MaxAttachmentBytes)
+                return new() { StatusCode = 400, Error = "Files must be 5 MB or smaller.", BoardId = boardId };
+            if (!MagicMatches(ext, data))
+                return new() { StatusCode = 400, Error = "The file contents do not match its type, so it was rejected for safety.", BoardId = boardId };
+            if (ext is ".txt" or ".md" or ".csv")
+            {
+                // Reject binary/script payloads disguised as text.
+                var sample = System.Text.Encoding.UTF8.GetString(data.Take(Math.Min(data.Length, 4096)).ToArray());
+                if (sample.Contains('\0') || sample.Contains("<script", StringComparison.OrdinalIgnoreCase))
+                    return new() { StatusCode = 400, Error = "That text file contains unsafe content and was rejected.", BoardId = boardId };
+            }
+            var count = await _context.Attachments.CountAsync(a => a.CardId == cardId);
+            if (count >= MaxAttachmentsPerCard)
+                return new() { StatusCode = 400, Error = $"This task already has the maximum of {MaxAttachmentsPerCard} attachments. Delete one first.", BoardId = boardId };
+
+            var cleanCaption = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim();
+            if (cleanCaption != null && cleanCaption.Length > 200) cleanCaption = cleanCaption[..200];
+
+            var attachment = new Attachment
+            {
+                CardId = cardId,
+                FileName = safeName,
+                FileUrl = string.Empty,
+                ContentType = canonicalType,
+                SizeBytes = data.Length,
+                Data = data,
+                Caption = cleanCaption,
+                UploadedById = userId
+            };
+            _context.Attachments.Add(attachment);
+            LogActivity(boardId, userId, "Attached file",
+                $"Attached '{safeName}' to '{card.Title}' as proof of progress");
+            await _context.SaveChangesAsync();
+            attachment.UploadedBy = (await _context.Users.FindAsync(userId))!;
+            return new() { Attachment = MapAttachment(attachment, boardId), BoardId = boardId };
+        }
+
+        public async Task<AttachmentResult> DeleteAttachmentAsync(Guid attachmentId, Guid userId)
+        {
+            var attachment = await _context.Attachments
+                .Include(a => a.Card).ThenInclude(c => c.List)
+                .Include(a => a.UploadedBy)
+                .FirstOrDefaultAsync(a => a.Id == attachmentId);
+            if (attachment == null) return new() { StatusCode = 404, Error = "Attachment not found." };
+            var boardId = attachment.Card.List.BoardId;
+            var role = await GetUserRoleAsync(boardId, userId);
+            if (role == null) return new() { StatusCode = 404, Error = "Attachment not found.", BoardId = boardId };
+            var canDelete = attachment.UploadedById == userId
+                            || role == BoardRole.Owner || role == BoardRole.Admin;
+            if (role == BoardRole.Viewer || !canDelete)
+                return new() { StatusCode = 403, Error = "Only the uploader or a board owner/admin can delete this attachment.", BoardId = boardId };
+            var dto = MapAttachment(attachment, boardId);
+            _context.Attachments.Remove(attachment);
+            LogActivity(boardId, userId, "Removed attachment",
+                $"Removed '{attachment.FileName}' from '{attachment.Card.Title}'");
+            await _context.SaveChangesAsync();
+            return new() { Attachment = dto, BoardId = boardId };
+        }
+
+        public async Task<AttachmentDownload?> DownloadAttachmentAsync(Guid attachmentId, Guid userId)
+        {
+            var attachment = await _context.Attachments.AsNoTracking()
+                .Include(a => a.Card).ThenInclude(c => c.List)
+                .FirstOrDefaultAsync(a => a.Id == attachmentId);
+            if (attachment?.Data == null) return null;
+            var role = await GetUserRoleAsync(attachment.Card.List.BoardId, userId);
+            if (role == null) return null;
+            return new AttachmentDownload
+            {
+                Data = attachment.Data,
+                ContentType = attachment.ContentType,
+                FileName = SanitizeFileName(attachment.FileName),
+                IsImage = attachment.ContentType.StartsWith("image/")
+            };
+        }
+
+        // ---------------- Manager approval ----------------
+
+        public async Task<(CardDto? Card, int Status, string? Error, Guid? BoardId)> SubmitCardForApprovalAsync(Guid cardId, Guid userId)
+        {
+            var card = await _context.Cards.Include(c => c.List).FirstOrDefaultAsync(c => c.Id == cardId);
+            if (card == null) return (null, 404, "Task not found.", null);
+            var boardId = card.List.BoardId;
+            var role = await GetUserRoleAsync(boardId, userId);
+            if (role == null) return (null, 404, "Task not found.", boardId);
+            if (role == BoardRole.Viewer)
+                return (null, 403, "Viewers cannot submit work for approval.", boardId);
+            if (card.ApprovalStatus == ApprovalStatus.Approved)
+                return (null, 400, "This task is already approved.", boardId);
+            if (card.ApprovalStatus == ApprovalStatus.PendingApproval)
+                return (null, 400, "This task is already awaiting approval.", boardId);
+
+            card.ApprovalStatus = ApprovalStatus.PendingApproval;
+            card.SubmittedById = userId;
+            card.SubmittedAt = DateTime.UtcNow;
+            card.ReviewedById = null;
+            card.ReviewedAt = null;
+            card.ReviewNote = null;
+            card.UpdatedAt = DateTime.UtcNow;
+
+            // Submitted work belongs in the Done column awaiting review.
+            if (!IsDoneList(card.List.Title))
+            {
+                var doneList = await _context.BoardLists
+                    .Where(l => l.BoardId == boardId)
+                    .OrderBy(l => l.Position).ToListAsync();
+                var target = doneList.FirstOrDefault(l => IsDoneList(l.Title));
+                if (target != null)
+                {
+                    var maxPos = await _context.Cards.Where(c => c.ListId == target.Id)
+                        .Select(c => (double?)c.Position).MaxAsync() ?? 0;
+                    card.ListId = target.Id;
+                    card.Position = maxPos + 1000;
+                }
+            }
+            LogActivity(boardId, userId, "Submitted for approval",
+                $"Submitted '{card.Title}' for owner/manager approval");
+            await AddSystemChatAsync(boardId, userId,
+                $"submitted '{card.Title}' for approval — owner/admin, please review it (attachments on the card are the proof of progress).");
+            await _context.SaveChangesAsync();
+            return (await GetCardByIdAsync(cardId, userId), 200, null, boardId);
+        }
+
+        public async Task<(CardDto? Card, int Status, string? Error, Guid? BoardId)> ReviewCardAsync(Guid cardId, Guid userId, bool approve, string? note)
+        {
+            var card = await _context.Cards.Include(c => c.List).FirstOrDefaultAsync(c => c.Id == cardId);
+            if (card == null) return (null, 404, "Task not found.", null);
+            var boardId = card.List.BoardId;
+            var role = await GetUserRoleAsync(boardId, userId);
+            if (role == null) return (null, 404, "Task not found.", boardId);
+            if (role != BoardRole.Owner && role != BoardRole.Admin)
+                return (null, 403, "Only the board owner or an admin (manager) can approve or reject work.", boardId);
+            if (card.ApprovalStatus != ApprovalStatus.PendingApproval)
+                return (null, 400, "This task is not awaiting approval.", boardId);
+            // No self-approval for admins; the owner is the final authority.
+            if (card.SubmittedById == userId && role != BoardRole.Owner)
+                return (null, 403, "You submitted this work, so another manager must review it. Admins cannot approve their own submissions.", boardId);
+            var cleanNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+            if (!approve && cleanNote == null)
+                return (null, 400, "Please add a note explaining what needs to change before rejecting.", boardId);
+            if (cleanNote != null && cleanNote.Length > 500) cleanNote = cleanNote[..500];
+
+            card.ReviewedById = userId;
+            card.ReviewedAt = DateTime.UtcNow;
+            card.ReviewNote = cleanNote;
+            card.UpdatedAt = DateTime.UtcNow;
+
+            if (approve)
+            {
+                card.ApprovalStatus = ApprovalStatus.Approved;
+                LogActivity(boardId, userId, "Approved",
+                    $"Approved '{card.Title}' — it now counts as done" +
+                    (cleanNote != null ? $": {cleanNote}" : string.Empty));
+            }
+            else
+            {
+                card.ApprovalStatus = ApprovalStatus.Rejected;
+                // Send it back to an In Progress-like list when one exists.
+                var lists = await _context.BoardLists.Where(l => l.BoardId == boardId)
+                    .OrderBy(l => l.Position).ToListAsync();
+                var target = lists.FirstOrDefault(l =>
+                    l.Title.Contains("progress", StringComparison.OrdinalIgnoreCase) ||
+                    l.Title.Contains("doing", StringComparison.OrdinalIgnoreCase));
+                if (target != null && target.Id != card.ListId)
+                {
+                    var maxPos = await _context.Cards.Where(c => c.ListId == target.Id)
+                        .Select(c => (double?)c.Position).MaxAsync() ?? 0;
+                    card.ListId = target.Id;
+                    card.Position = maxPos + 1000;
+                }
+                LogActivity(boardId, userId, "Rejected",
+                    $"Sent '{card.Title}' back for changes: {cleanNote}");
+            }
+            await AddSystemChatAsync(boardId, userId, approve
+                ? $"approved '{card.Title}' — it now counts as done." + (cleanNote != null ? $" Note: {cleanNote}" : string.Empty)
+                : $"sent '{card.Title}' back for changes: {cleanNote}");
+            await _context.SaveChangesAsync();
+            return (await GetCardByIdAsync(cardId, userId), 200, null, boardId);
+        }
+
+        // ---------------- Member progress ----------------
+
+        private static bool IsNotStartedList(string title)
+        {
+            var t = title.Trim().ToLowerInvariant();
+            return t.Contains("to do") || t.Contains("todo") || t.Contains("backlog") || t.Contains("not started");
+        }
+
+        public async Task<MemberProgressReportDto> GetMemberProgressAsync(Guid userId, Guid? boardId, int? days)
+        {
+            var now = DateTime.UtcNow;
+            var soon = now.AddDays(7);
+            var since = days.HasValue && days.Value > 0 ? now.AddDays(-days.Value) : (DateTime?)null;
+
+            var boardsQuery = _context.Boards.AsNoTracking()
+                .Include(b => b.Members).ThenInclude(m => m.User)
+                .Include(b => b.Lists).ThenInclude(l => l.Cards).ThenInclude(c => c.Assignees)
+                .Include(b => b.Lists).ThenInclude(l => l.Cards).ThenInclude(c => c.ChecklistItems)
+                .Where(b => b.Members.Any(m => m.UserId == userId));
+            if (boardId.HasValue) boardsQuery = boardsQuery.Where(b => b.Id == boardId.Value);
+            var boards = await boardsQuery.ToListAsync();
+            var boardIds = boards.Select(b => b.Id).ToList();
+
+            var report = new MemberProgressReportDto { BoardId = boardId, Days = days };
+            var members = new Dictionary<Guid, MemberProgressDto>();
+            MemberProgressDto For(User u)
+            {
+                if (!members.TryGetValue(u.Id, out var entry))
+                {
+                    entry = new MemberProgressDto
+                    {
+                        UserId = u.Id, FullName = u.FullName, AvatarUrl = u.AvatarUrl,
+                        AvatarColor = u.AvatarColor, AvatarImage = u.AvatarImage,
+                        JobTitle = u.JobTitle
+                    };
+                    members[u.Id] = entry;
+                }
+                return entry;
+            }
+
+            var cardBoard = new Dictionary<Guid, Guid>();
+            foreach (var board in boards)
+            {
+                foreach (var member in board.Members)
+                {
+                    var entry = For(member.User);
+                    entry.BoardsCount++;
+                    if (boardId.HasValue) entry.Role = member.Role;
+                }
+                foreach (var list in board.Lists)
+                {
+                    foreach (var card in list.Cards)
+                    {
+                        report.TotalTasks++;
+                        cardBoard[card.Id] = board.Id;
+                        if (card.Assignees.Count == 0) report.UnassignedTasks++;
+                        var approved = card.ApprovalStatus == ApprovalStatus.Approved;
+                        var pending = card.ApprovalStatus == ApprovalStatus.PendingApproval;
+                        var rejected = card.ApprovalStatus == ApprovalStatus.Rejected;
+                        var status = approved ? "done"
+                            : pending ? "pending-approval"
+                            : rejected ? "rejected"
+                            : IsNotStartedList(list.Title) ? "not-started" : "in-progress";
+                        var overdue = !approved && card.DueDate.HasValue && card.DueDate.Value < now;
+                        var dueSoon = !approved && !overdue && card.DueDate.HasValue && card.DueDate.Value <= soon;
+                        foreach (var assignee in card.Assignees)
+                        {
+                            // Assignee user rows come via board members when possible.
+                            var memberUser = board.Members.FirstOrDefault(m => m.UserId == assignee.UserId)?.User;
+                            if (memberUser == null) continue;
+                            var entry = For(memberUser);
+                            entry.AssignedTasks++;
+                            if (approved) entry.DoneTasks++;
+                            else if (pending) entry.PendingApprovalTasks++;
+                            else if (rejected) { entry.RejectedTasks++; entry.InProgressTasks++; }
+                            else if (status == "not-started") entry.NotStartedTasks++;
+                            else entry.InProgressTasks++;
+                            if (overdue) entry.OverdueTasks++;
+                            if (dueSoon) entry.DueSoonTasks++;
+                            entry.ChecklistTotal += card.ChecklistItems.Count;
+                            entry.ChecklistDone += card.ChecklistItems.Count(ci => ci.IsDone);
+                            entry.Tasks.Add(new MemberTaskDto
+                            {
+                                CardId = card.Id, Title = card.Title, BoardId = board.Id,
+                                BoardTitle = board.Title, ListTitle = list.Title,
+                                Status = status, Priority = card.Priority,
+                                DueDate = card.DueDate, IsOverdue = overdue
+                            });
+                        }
+                    }
+                }
+            }
+
+            if (boardIds.Count > 0)
+            {
+                var cardIds = cardBoard.Keys.ToList();
+                var attachmentRows = await _context.Attachments.AsNoTracking()
+                    .Where(a => cardIds.Contains(a.CardId))
+                    .Select(a => new { a.CardId, a.UploadedById, a.CreatedAt })
+                    .ToListAsync();
+                foreach (var row in attachmentRows)
+                {
+                    foreach (var entry in members.Values)
+                        foreach (var task in entry.Tasks.Where(tk => tk.CardId == row.CardId))
+                            task.AttachmentsCount++;
+                    if (members.TryGetValue(row.UploadedById, out var uploader) &&
+                        (since == null || row.CreatedAt >= since))
+                        uploader.AttachmentsCount++;
+                }
+
+                var comments = await _context.Comments.AsNoTracking()
+                    .Where(c => cardIds.Contains(c.CardId) && (since == null || c.CreatedAt >= since))
+                    .GroupBy(c => c.UserId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
+                foreach (var row in comments)
+                    if (members.TryGetValue(row.Key, out var e)) e.CommentsCount = row.Count;
+
+                var chats = await _context.BoardMessages.AsNoTracking()
+                    .Where(m => boardIds.Contains(m.BoardId) && (since == null || m.CreatedAt >= since))
+                    .GroupBy(m => m.UserId).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
+                foreach (var row in chats)
+                    if (members.TryGetValue(row.Key, out var e)) e.ChatMessagesCount = row.Count;
+
+                var lastActivity = await _context.Activities.AsNoTracking()
+                    .Where(a => boardIds.Contains(a.BoardId))
+                    .GroupBy(a => a.UserId)
+                    .Select(g => new { g.Key, Last = g.Max(a => a.CreatedAt) }).ToListAsync();
+                foreach (var row in lastActivity)
+                    if (members.TryGetValue(row.Key, out var e)) e.LastActivityAt = row.Last;
+            }
+
+            foreach (var entry in members.Values)
+            {
+                entry.CompletionPercent = entry.AssignedTasks == 0
+                    ? 0 : (int)Math.Round(100.0 * entry.DoneTasks / entry.AssignedTasks);
+                entry.Tasks = entry.Tasks
+                    .OrderBy(tk => tk.Status == "done" ? 1 : 0)
+                    .ThenBy(tk => tk.DueDate ?? DateTime.MaxValue)
+                    .Take(50).ToList();
+            }
+            report.Members = members.Values
+                .OrderByDescending(m => m.CompletionPercent)
+                .ThenByDescending(m => m.DoneTasks)
+                .ThenBy(m => m.FullName).ToList();
+            return report;
+        }
+
+        private async Task AddSystemChatAsync(Guid boardId, Guid userId, string text)
+        {
+            var user = await _context.Users.FindAsync(userId);
+            _context.BoardMessages.Add(new BoardMessage
+            {
+                BoardId = boardId,
+                UserId = userId,
+                Text = $"📋 {user?.FullName ?? "A teammate"} {text}"
+            });
+        }
+
         private void LogActivity(Guid boardId, Guid userId, string action, string details)
         {
             _context.Activities.Add(new Activity
@@ -735,7 +1249,7 @@ namespace FlowBoard.Api.Services
             });
         }
 
-        private static BoardResponseDto MapToBoardResponse(Board b) => new()
+        private static BoardResponseDto MapToBoardResponse(Board b, Dictionary<Guid, (int Count, Guid? CoverId)>? attachmentMeta = null) => new()
         {
             Id = b.Id,
             Title = b.Title,
@@ -770,11 +1284,11 @@ namespace FlowBoard.Api.Services
                 BoardId = l.BoardId,
                 Title = l.Title,
                 Position = l.Position,
-                Cards = l.Cards.OrderBy(c => c.Position).Select(MapToCardDto).ToList()
+                Cards = l.Cards.OrderBy(c => c.Position).Select(c => MapToCardDto(c, attachmentMeta)).ToList()
             }).ToList()
         };
 
-        private static CardDto MapToCardDto(Card c) => new()
+        private static CardDto MapToCardDto(Card c, Dictionary<Guid, (int Count, Guid? CoverId)>? attachmentMeta = null) => new()
         {
             Id = c.Id,
             ListId = c.ListId,
@@ -808,6 +1322,14 @@ namespace FlowBoard.Api.Services
                 Color = cl.Label.Color
             }).ToList() ?? new(),
             CommentsCount = c.Comments?.Count ?? 0,
+            AttachmentsCount = attachmentMeta != null && attachmentMeta.TryGetValue(c.Id, out var am) ? am.Count : 0,
+            CoverAttachmentId = attachmentMeta != null && attachmentMeta.TryGetValue(c.Id, out var cm) ? cm.CoverId : null,
+            ApprovalStatus = c.ApprovalStatus,
+            SubmittedById = c.SubmittedById,
+            SubmittedAt = c.SubmittedAt,
+            ReviewedById = c.ReviewedById,
+            ReviewedAt = c.ReviewedAt,
+            ReviewNote = c.ReviewNote,
             ChecklistCompletedCount = c.ChecklistItems?.Count(ci => ci.IsDone) ?? 0,
             ChecklistTotalCount = c.ChecklistItems?.Count ?? 0
         };

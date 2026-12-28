@@ -22,6 +22,19 @@ namespace FlowBoard.Api.Models
         Urgent
     }
 
+    /// <summary>
+    /// Manager approval workflow. Work only counts as done once the board
+    /// Owner/Admin approves it: NotSubmitted -> PendingApproval ->
+    /// Approved | Rejected (member fixes and resubmits).
+    /// </summary>
+    public enum ApprovalStatus
+    {
+        NotSubmitted,
+        PendingApproval,
+        Approved,
+        Rejected
+    }
+
     public class Card
     {
         public Guid Id { get; set; } = Guid.NewGuid();
@@ -31,6 +44,12 @@ namespace FlowBoard.Api.Models
         public double Position { get; set; }
         public Priority Priority { get; set; } = Priority.Medium;
         public DateTime? DueDate { get; set; }
+        public ApprovalStatus ApprovalStatus { get; set; } = ApprovalStatus.NotSubmitted;
+        public Guid? SubmittedById { get; set; }
+        public DateTime? SubmittedAt { get; set; }
+        public Guid? ReviewedById { get; set; }
+        public DateTime? ReviewedAt { get; set; }
+        public string? ReviewNote { get; set; }
         public Guid CreatedById { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

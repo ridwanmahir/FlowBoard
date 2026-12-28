@@ -218,6 +218,47 @@ using (var scope = app.Services.CreateScope())
             ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""ChatNotifications"" boolean NOT NULL DEFAULT true;
             ALTER TABLE ""Users"" ADD COLUMN IF NOT EXISTS ""UpdatedAt"" timestamp with time zone NOT NULL DEFAULT now();
         ");
+        // Task attachments: bytes in Postgres (host disk is ephemeral).
+        // The Attachments table may already exist from the original model
+        // (FileUrl only), so create-if-missing then add columns.
+        db.Database.ExecuteSqlRaw(@"
+            CREATE TABLE IF NOT EXISTS ""Attachments"" (
+                ""Id"" uuid NOT NULL PRIMARY KEY,
+                ""CardId"" uuid NOT NULL REFERENCES ""Cards"" (""Id"") ON DELETE CASCADE,
+                ""FileName"" text NOT NULL,
+                ""FileUrl"" text NOT NULL DEFAULT '',
+                ""ContentType"" text NOT NULL DEFAULT 'application/octet-stream',
+                ""SizeBytes"" bigint NOT NULL DEFAULT 0,
+                ""Data"" bytea,
+                ""Caption"" text,
+                ""UploadedById"" uuid NOT NULL REFERENCES ""Users"" (""Id""),
+                ""CreatedAt"" timestamp with time zone NOT NULL
+            );
+            ALTER TABLE ""Attachments"" ADD COLUMN IF NOT EXISTS ""ContentType"" text NOT NULL DEFAULT 'application/octet-stream';
+            ALTER TABLE ""Attachments"" ADD COLUMN IF NOT EXISTS ""SizeBytes"" bigint NOT NULL DEFAULT 0;
+            ALTER TABLE ""Attachments"" ADD COLUMN IF NOT EXISTS ""Data"" bytea;
+            ALTER TABLE ""Attachments"" ADD COLUMN IF NOT EXISTS ""Caption"" text;
+            CREATE INDEX IF NOT EXISTS ""IX_Attachments_CardId_CreatedAt""
+                ON ""Attachments"" (""CardId"", ""CreatedAt"");
+        ");
+        // Manager approval workflow columns + backfill: cards already in a
+        // Done-like list before this feature count as Approved (their
+        // SubmittedAt/ReviewedAt are null, which distinguishes them from
+        // genuinely pending submissions on later restarts).
+        db.Database.ExecuteSqlRaw(@"
+            ALTER TABLE ""Cards"" ADD COLUMN IF NOT EXISTS ""ApprovalStatus"" integer NOT NULL DEFAULT 0;
+            ALTER TABLE ""Cards"" ADD COLUMN IF NOT EXISTS ""SubmittedById"" uuid;
+            ALTER TABLE ""Cards"" ADD COLUMN IF NOT EXISTS ""SubmittedAt"" timestamp with time zone;
+            ALTER TABLE ""Cards"" ADD COLUMN IF NOT EXISTS ""ReviewedById"" uuid;
+            ALTER TABLE ""Cards"" ADD COLUMN IF NOT EXISTS ""ReviewedAt"" timestamp with time zone;
+            ALTER TABLE ""Cards"" ADD COLUMN IF NOT EXISTS ""ReviewNote"" text;
+            UPDATE ""Cards"" c SET ""ApprovalStatus"" = 2
+            FROM ""BoardLists"" l
+            WHERE c.""ListId"" = l.""Id"" AND c.""ApprovalStatus"" = 0
+              AND c.""SubmittedAt"" IS NULL AND c.""ReviewedAt"" IS NULL
+              AND (lower(l.""Title"") LIKE '%done%' OR lower(l.""Title"") LIKE '%complete%'
+                   OR lower(l.""Title"") LIKE '%finished%');
+        ");
         DbSeeder.SeedData(db);
     }
     catch (Exception ex)

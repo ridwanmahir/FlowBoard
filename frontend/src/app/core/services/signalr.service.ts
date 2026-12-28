@@ -36,6 +36,8 @@ export class SignalRService {
   public chatMessage$ = new Subject<BoardMessage>();
   public chatTyping$ = new Subject<ChatTypingEvent>();
   public dashboardChanged$ = new Subject<void>();
+  public attachmentChanged$ = new Subject<void>();
+  public approvalChanged$ = new Subject<void>();
   public connected$ = new BehaviorSubject<boolean>(false);
 
   constructor(private authService: AuthService) {}
@@ -79,6 +81,11 @@ export class SignalRService {
     connection.on('ChatMessage', (message: BoardMessage) => this.chatMessage$.next(message));
     connection.on('ChatTyping', (event: ChatTypingEvent) => this.chatTyping$.next(event));
     connection.on('DashboardChanged', () => this.dashboardChanged$.next());
+    connection.on('AttachmentAdded', () => this.attachmentChanged$.next());
+    connection.on('AttachmentRemoved', () => this.attachmentChanged$.next());
+    connection.on('CardSubmitted', () => this.approvalChanged$.next());
+    connection.on('CardApproved', () => this.approvalChanged$.next());
+    connection.on('CardRejected', () => this.approvalChanged$.next());
     connection.onreconnecting(() => this.connected$.next(false));
     connection.onreconnected(() => {
       this.connected$.next(true);

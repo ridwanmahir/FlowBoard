@@ -20,6 +20,16 @@ export interface ProfileStats {
   completedTasks: number;
   commentsCount: number;
   chatMessagesCount: number;
+  attachmentsCount: number;
+}
+
+export interface CardAttachment {
+  id: string; cardId: string; boardId: string;
+  fileName: string; contentType: string; sizeBytes: number;
+  caption?: string | null; isImage: boolean;
+  uploadedById: string; uploadedByName: string;
+  uploadedByAvatarColor?: string; uploadedByAvatarImage?: string | null;
+  createdAt: string;
 }
 
 export interface UserProfile {
@@ -94,6 +104,17 @@ export interface Card {
   assignees: User[];
   labels: Label[];
   commentsCount: number;
+  attachmentsCount: number;
+  coverAttachmentId?: string | null;
+  /** 0 Not submitted, 1 Pending approval, 2 Approved, 3 Rejected */
+  approvalStatus: number;
+  submittedById?: string | null;
+  submittedByName?: string | null;
+  submittedAt?: string | null;
+  reviewedById?: string | null;
+  reviewedByName?: string | null;
+  reviewedAt?: string | null;
+  reviewNote?: string | null;
   checklistCompletedCount: number;
   checklistTotalCount: number;
 }
@@ -158,7 +179,7 @@ export interface BoardMessage {
 export interface BoardProgress {
   id: string; title: string; backgroundColor: string; role: number;
   memberCount: number; totalTasks: number; completedTasks: number;
-  overdueTasks: number; completionPercent: number;
+  overdueTasks: number; pendingApprovalTasks: number; completionPercent: number;
 }
 
 export interface StatusCount { label: string; count: number; }
@@ -166,7 +187,30 @@ export interface StatusCount { label: string; count: number; }
 export interface Workload {
   userId: string; fullName: string; avatarUrl?: string;
   avatarColor?: string; avatarImage?: string | null; jobTitle?: string | null;
-  openTasks: number; completedTasks: number; overdueTasks: number;
+  openTasks: number; completedTasks: number; pendingApprovalTasks: number; overdueTasks: number;
+}
+
+export interface MemberTask {
+  cardId: string; title: string; boardId: string; boardTitle: string;
+  listTitle: string; status: string; priority: number;
+  dueDate?: string | null; isOverdue: boolean; attachmentsCount: number;
+}
+
+export interface MemberProgress {
+  userId: string; fullName: string; avatarUrl?: string;
+  avatarColor?: string; avatarImage?: string | null; jobTitle?: string | null;
+  role?: number | null; boardsCount: number;
+  assignedTasks: number; notStartedTasks: number; inProgressTasks: number;
+  doneTasks: number; pendingApprovalTasks: number; rejectedTasks: number;
+  overdueTasks: number; dueSoonTasks: number; completionPercent: number;
+  checklistDone: number; checklistTotal: number;
+  commentsCount: number; chatMessagesCount: number; attachmentsCount: number;
+  lastActivityAt?: string | null; tasks: MemberTask[];
+}
+
+export interface MemberProgressReport {
+  generatedAt: string; boardId?: string | null; days?: number | null;
+  unassignedTasks: number; totalTasks: number; members: MemberProgress[];
 }
 
 export interface UpcomingTask {
@@ -186,7 +230,7 @@ export interface Dashboard {
   generatedAt: string;
   totalBoards: number; totalTasks: number; completedTasks: number;
   openTasks: number; overdueTasks: number; dueSoonTasks: number;
-  completionPercent: number;
+  completionPercent: number; pendingApprovalTasks: number;
   boards: BoardProgress[]; byStatus: StatusCount[]; byPriority: StatusCount[];
   workload: Workload[]; upcoming: UpcomingTask[]; recentActivity: DashboardActivity[];
 }

@@ -162,10 +162,11 @@ namespace FlowBoard.Api.Controllers
         {
             // List titles of assigned cards: assigned count and completed
             // count (Done/Complete/Finished list, as on the dashboard).
-            var assignedListTitles = await _context.CardAssignees
+            // Completed = approved by the owner/manager, as everywhere else.
+            var assignedApprovals = await _context.CardAssignees
                 .AsNoTracking()
                 .Where(ca => ca.UserId == user.Id)
-                .Select(ca => ca.Card.List.Title)
+                .Select(ca => ca.Card.ApprovalStatus)
                 .ToListAsync();
 
             return new UserProfileDto
@@ -188,10 +189,11 @@ namespace FlowBoard.Api.Controllers
                 Stats = new ProfileStatsDto
                 {
                     BoardsCount = await _context.BoardMembers.CountAsync(bm => bm.UserId == user.Id),
-                    AssignedTasks = assignedListTitles.Count,
-                    CompletedTasks = assignedListTitles.Count(IsDoneList),
+                    AssignedTasks = assignedApprovals.Count,
+                    CompletedTasks = assignedApprovals.Count(s => s == ApprovalStatus.Approved),
                     CommentsCount = await _context.Comments.CountAsync(c => c.UserId == user.Id),
-                    ChatMessagesCount = await _context.BoardMessages.CountAsync(m => m.UserId == user.Id)
+                    ChatMessagesCount = await _context.BoardMessages.CountAsync(m => m.UserId == user.Id),
+                    AttachmentsCount = await _context.Attachments.CountAsync(a => a.UploadedById == user.Id)
                 }
             };
         }

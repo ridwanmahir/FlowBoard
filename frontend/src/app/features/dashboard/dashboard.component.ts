@@ -1,10 +1,11 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { BoardService } from '../../core/services/board.service';
 import { SignalRService } from '../../core/services/signalr.service';
-import { Dashboard } from '../../core/models/models';
+import { Dashboard, MemberProgress, MemberProgressReport, MemberTask } from '../../core/models/models';
 import { relativeTime } from '../../shared/format';
 import { AvatarComponent } from '../../shared/avatar.component';
 import { UserMenuComponent } from '../../shared/user-menu.component';
@@ -15,7 +16,7 @@ import {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, AvatarComponent, UserMenuComponent, MemberProfileModalComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AvatarComponent, UserMenuComponent, MemberProfileModalComponent],
   styleUrl: './dashboard.component.scss',
   template: `
     <header class="app-header">
@@ -39,8 +40,8 @@ import {
           <h1 class="h3 fw-bold mb-1">Dashboard</h1>
           <p class="text-muted mb-0">
             Live progress across every board you belong to.
-            A task counts as <strong>completed</strong> when it sits in a
-            Done, Complete or Finished list.
+            A task counts as <strong>done only after the owner/manager approves it</strong> —
+            work sitting in Done awaiting review is shown as pending approval.
           </p>
         </div>
         <div class="d-flex align-items-center gap-2" aria-live="polite">
@@ -108,7 +109,8 @@ import {
                       {{ board.title }}
                     </a>
                     <span class="small text-muted">
-                      {{ board.completedTasks }}/{{ board.totalTasks }} done
+                      {{ board.completedTasks }}/{{ board.totalTasks }} approved done
+                      <span *ngIf="board.pendingApprovalTasks" class="text-warning-emphasis fw-semibold">· ⏳ {{ board.pendingApprovalTasks }} awaiting approval</span>
                       <span *ngIf="board.overdueTasks" class="text-danger fw-semibold">· {{ board.overdueTasks }} overdue</span>
                       · {{ board.memberCount }} {{ board.memberCount === 1 ? 'member' : 'members' }}
                     </span>
@@ -185,7 +187,8 @@ import {
                       <button type="button" class="name-btn fw-semibold d-block"
                               (click)="openProfile(person.userId, person)">{{ person.fullName }}</button>
                       <span class="small text-muted">
-                        {{ person.openTasks }} open · {{ person.completedTasks }} done
+                        {{ person.openTasks }} open · {{ person.completedTasks }} approved done
+                        <span *ngIf="person.pendingApprovalTasks" class="fw-semibold">· ⏳ {{ person.pendingApprovalTasks }} awaiting approval</span>
                         <span *ngIf="person.overdueTasks" class="text-danger fw-semibold">· {{ person.overdueTasks }} overdue</span>
                       </span>
                     </span>
@@ -222,6 +225,121 @@ import {
               </div>
             </section>
           </div>
+
+          <!-- Pending approvals queue -->
+          <section *ngIf="pendingQueue.length" class="dash-panel mt-4 pending-panel" aria-labelledby="pending-title">
+            <h2 id="pending-title" class="h5 fw-bold mb-1">⏳ Awaiting approval ({{ pendingQueue.length }})</h2>
+            <p class="small text-muted">Submitted work does not count as done until the owner/manager approves it. Open the board card to check its attachments (proof of progress) first.</p>
+            <ul class="dash-list">
+              <li *ngFor="let item of pendingQueue">
+                <span class="flex-grow-1 dash-flex-min">
+                  <a [routerLink]="['/boards', item.task.boardId]" class="fw-semibold text-decoration-none">{{ item.task.title }}</a>
+                  <span class="small text-muted d-block">
+                    {{ item.task.boardTitle }} · submitted by {{ item.memberName }}
+                    · 📎 {{ item.task.attachmentsCount }} attachment{{ item.task.attachmentsCount === 1 ? '' : 's' }}
+                  </span>
+                </span>
+                <ng-container *ngIf="canReviewBoard(item.task.boardId)">
+                  <button class="btn btn-sm btn-success" (click)="quickReview(item.task, true)" [disabled]="reviewBusy">✓ Approve</button>
+                  <button class="btn btn-sm btn-outline-danger" (click)="quickReview(item.task, false)" [disabled]="reviewBusy">↩ Reject</button>
+                </ng-container>
+                <span *ngIf="!canReviewBoard(item.task.boardId)" class="chip chip-due">Waiting for manager</span>
+              </li>
+            </ul>
+          </section>
+
+          <!-- Member progress -->
+          <section class="dash-panel mt-4" aria-labelledby="member-progress-title">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-2">
+              <div>
+                <h2 id="member-progress-title" class="h5 fw-bold mb-1">Member progress</h2>
+                <p class="small text-muted mb-0">
+                  How much work each member has done. <strong>Done = approved by the owner/manager</strong>;
+                  pending approval is not done yet, rejected counts as in progress.
+                  Unassigned tasks ({{ memberReport?.unassignedTasks ?? 0 }}) count toward nobody — assign cards to track people.
+                  Task counts are current state; comments/chat/📎 evidence follow the period filter.
+                </p>
+              </div>
+              <div class="d-flex flex-wrap gap-2 member-filters">
+                <div>
+                  <label class="form-label small fw-semibold mb-1" for="mp-board">Board</label>
+                  <select id="mp-board" class="form-select form-select-sm" [(ngModel)]="memberBoardId" (change)="loadMemberProgress()">
+                    <option [ngValue]="null">All my boards</option>
+                    <option *ngFor="let b of data.boards" [ngValue]="b.id">{{ b.title }}</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label small fw-semibold mb-1" for="mp-period">Period</label>
+                  <select id="mp-period" class="form-select form-select-sm" [(ngModel)]="memberDays" (change)="loadMemberProgress()">
+                    <option [ngValue]="null">All time</option>
+                    <option [ngValue]="7">Last 7 days</option>
+                    <option [ngValue]="30">Last 30 days</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label small fw-semibold mb-1" for="mp-sort">Sort by</label>
+                  <select id="mp-sort" class="form-select form-select-sm" [(ngModel)]="memberSort">
+                    <option value="percent">Completion %</option>
+                    <option value="done">Approved done</option>
+                    <option value="assigned">Assigned</option>
+                    <option value="evidence">Evidence 📎</option>
+                    <option value="name">Name</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div *ngIf="memberLoading && !memberReport" class="text-center py-4" role="status">
+              <div class="spinner-border spinner-border-sm text-primary"></div>
+              <p class="text-muted small mt-2 mb-0">Loading member progress…</p>
+            </div>
+            <div *ngIf="memberError" class="alert alert-danger py-2" role="alert">
+              {{ memberError }}
+              <button class="btn btn-sm btn-outline-danger ms-2" (click)="loadMemberProgress()">Retry</button>
+            </div>
+            <p *ngIf="memberReport && memberReport.members.length === 0" class="empty-note mb-0">No members to show for this filter.</p>
+            <div class="member-grid" *ngIf="memberReport">
+              <article *ngFor="let m of sortedMembers" class="member-card">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                  <button type="button" class="avatar-btn" (click)="openProfile(m.userId, m)"
+                          [attr.aria-label]="'View profile of ' + m.fullName" [title]="'View profile of ' + m.fullName">
+                    <app-avatar [name]="m.fullName" [avatarImage]="m.avatarImage" [avatarUrl]="m.avatarUrl"
+                                [color]="m.avatarColor" [size]="38"></app-avatar>
+                  </button>
+                  <span class="flex-grow-1 dash-flex-min">
+                    <button type="button" class="name-btn fw-bold d-block text-start" (click)="openProfile(m.userId, m)">{{ m.fullName }}</button>
+                    <span class="small text-muted">
+                      <span *ngIf="m.jobTitle">{{ m.jobTitle }} · </span>
+                      <span *ngIf="m.role !== null && m.role !== undefined">{{ roleName(m.role) }} · </span>
+                      {{ m.boardsCount }} {{ m.boardsCount === 1 ? 'board' : 'boards' }}
+                    </span>
+                  </span>
+                  <span class="member-percent" [title]="m.doneTasks + ' approved of ' + m.assignedTasks + ' assigned'">{{ m.completionPercent }}%</span>
+                </div>
+                <div class="progress fb-progress" role="progressbar" [attr.aria-valuenow]="m.completionPercent"
+                     aria-valuemin="0" aria-valuemax="100"
+                     [attr.aria-label]="m.fullName + ' has completed ' + m.completionPercent + ' percent of assigned tasks (approved)'">
+                  <div class="progress-bar" [style.width.%]="m.completionPercent"></div>
+                </div>
+                <p *ngIf="m.assignedTasks === 0" class="small text-muted mb-2">No assigned tasks yet — assign a card to start tracking {{ m.fullName }}.</p>
+                <div class="d-flex flex-wrap gap-1 mb-2" *ngIf="m.assignedTasks > 0">
+                  <span class="chip bg-success text-white" title="Approved by owner/manager">✓ {{ m.doneTasks }} done</span>
+                  <span class="chip bg-warning text-dark" *ngIf="m.pendingApprovalTasks" title="Submitted, waiting for manager approval — not done yet">⏳ {{ m.pendingApprovalTasks }} pending</span>
+                  <span class="chip bg-danger text-white" *ngIf="m.rejectedTasks" title="Sent back for changes">↩ {{ m.rejectedTasks }} rejected</span>
+                  <span class="chip chip-due">{{ m.inProgressTasks }} in progress</span>
+                  <span class="chip chip-due">{{ m.notStartedTasks }} not started</span>
+                  <span class="chip bg-danger text-white" *ngIf="m.overdueTasks">{{ m.overdueTasks }} overdue</span>
+                  <span class="chip chip-due" *ngIf="m.dueSoonTasks">{{ m.dueSoonTasks }} due soon</span>
+                </div>
+                <div class="small text-muted member-evidence">
+                  <span title="Files/screenshots uploaded as proof of progress">📎 {{ m.attachmentsCount }} evidence</span>
+                  <span title="Card comments in the selected period">💬 {{ m.commentsCount }}</span>
+                  <span title="Board chat messages in the selected period">🗨 {{ m.chatMessagesCount }}</span>
+                  <span *ngIf="m.checklistTotal" title="Checklist items on assigned tasks">☑ {{ m.checklistDone }}/{{ m.checklistTotal }}</span>
+                  <span *ngIf="m.lastActivityAt" [title]="'Last activity ' + (m.lastActivityAt | date:'medium')">Active {{ relativeTime(m.lastActivityAt) }}</span>
+                </div>
+              </article>
+            </div>
+          </section>
         </ng-container>
       </ng-container>
     </main>
@@ -238,6 +356,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
   lastUpdated: Date | null = null;
   errorMessage = '';
   selectedProfile: { userId: string; fallback: MemberProfileFallback } | null = null;
+  memberReport: MemberProgressReport | null = null;
+  memberLoading = false;
+  memberError = '';
+  memberBoardId: string | null = null;
+  memberDays: number | null = null;
+  memberSort = 'percent';
+  reviewBusy = false;
   private subs = new Subscription();
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -269,6 +394,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   load(silent = false): void {
     if (!silent) this.loading = true;
+    this.loadMemberProgress();
     this.boardService.getDashboard().subscribe({
       next: (data) => {
         this.data = data;
@@ -285,12 +411,75 @@ export class DashboardComponent implements OnInit, OnDestroy {
     });
   }
 
+
+  loadMemberProgress(): void {
+    this.memberLoading = true;
+    this.boardService.getMemberProgress(this.memberBoardId, this.memberDays).subscribe({
+      next: (report) => {
+        this.memberReport = report;
+        this.memberLoading = false;
+        this.memberError = '';
+      },
+      error: () => {
+        this.memberLoading = false;
+        this.memberError = 'Member progress could not be loaded.';
+      }
+    });
+  }
+
+  get sortedMembers(): MemberProgress[] {
+    const members = [...(this.memberReport?.members ?? [])];
+    switch (this.memberSort) {
+      case 'done': return members.sort((a, b) => b.doneTasks - a.doneTasks || b.completionPercent - a.completionPercent);
+      case 'assigned': return members.sort((a, b) => b.assignedTasks - a.assignedTasks);
+      case 'evidence': return members.sort((a, b) => b.attachmentsCount - a.attachmentsCount);
+      case 'name': return members.sort((a, b) => a.fullName.localeCompare(b.fullName));
+      default: return members.sort((a, b) => b.completionPercent - a.completionPercent || b.doneTasks - a.doneTasks);
+    }
+  }
+
+  get pendingQueue(): { task: MemberTask; memberName: string }[] {
+    const seen = new Set<string>();
+    const queue: { task: MemberTask; memberName: string }[] = [];
+    for (const member of this.memberReport?.members ?? []) {
+      for (const task of member.tasks) {
+        if (task.status === 'pending-approval' && !seen.has(task.cardId)) {
+          seen.add(task.cardId);
+          queue.push({ task, memberName: member.fullName });
+        }
+      }
+    }
+    return queue;
+  }
+
+  canReviewBoard(boardId: string): boolean {
+    const role = this.data?.boards.find(b => b.id === boardId)?.role;
+    return role !== undefined && role <= 1;
+  }
+
+  quickReview(task: MemberTask, approve: boolean): void {
+    if (this.reviewBusy) return;
+    let note: string | undefined;
+    if (!approve) {
+      note = prompt(`Why is “${task.title}” being sent back? (required)`)?.trim() || undefined;
+      if (!note) return;
+    }
+    this.reviewBusy = true;
+    this.boardService.reviewCard(task.cardId, approve, note).subscribe({
+      next: () => { this.reviewBusy = false; this.load(true); },
+      error: (err) => {
+        this.reviewBusy = false;
+        this.errorMessage = err.error?.message || 'That review could not be saved. Please try again.';
+      }
+    });
+  }
+
   get stats(): { value: number; label: string; hint: string; kind: string }[] {
     if (!this.data) return [];
     return [
       { value: this.data.totalBoards, label: 'Boards', hint: 'you belong to', kind: '' },
       { value: this.data.totalTasks, label: 'Total tasks', hint: 'across all boards', kind: '' },
-      { value: this.data.openTasks, label: 'Open tasks', hint: 'not in a Done list', kind: '' },
+      { value: this.data.pendingApprovalTasks, label: 'Awaiting approval', hint: 'submitted, not done yet', kind: this.data.pendingApprovalTasks ? 'stat-warning' : '' },
       { value: this.data.overdueTasks, label: 'Overdue', hint: 'past due, still open', kind: this.data.overdueTasks ? 'stat-danger' : '' },
       { value: this.data.dueSoonTasks, label: 'Due in 7 days', hint: 'coming up soon', kind: this.data.dueSoonTasks ? 'stat-warning' : '' }
     ];

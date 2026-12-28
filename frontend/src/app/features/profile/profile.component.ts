@@ -85,9 +85,10 @@ interface ProfileForm {
             <dl class="profile-stats">
               <div><dt>Boards</dt><dd>{{ profile.stats.boardsCount }}</dd></div>
               <div><dt>Assigned</dt><dd>{{ profile.stats.assignedTasks }}</dd></div>
-              <div><dt>Completed</dt><dd>{{ profile.stats.completedTasks }}</dd></div>
+              <div><dt>Approved done</dt><dd>{{ profile.stats.completedTasks }}</dd></div>
               <div><dt>Comments</dt><dd>{{ profile.stats.commentsCount }}</dd></div>
               <div><dt>Chat messages</dt><dd>{{ profile.stats.chatMessagesCount }}</dd></div>
+              <div><dt>Evidence 📎</dt><dd>{{ profile.stats.attachmentsCount }}</dd></div>
             </dl>
           </div>
         </section>

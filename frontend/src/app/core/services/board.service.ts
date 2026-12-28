@@ -1,7 +1,8 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { Board, BoardList, Card, Comment, Activity, BoardMessage, Dashboard } from '../models/models';
+import { Board, BoardList, Card, Comment, Activity, BoardMessage, Dashboard, CardAttachment, MemberProgressReport } from '../models/models';
+import { HttpEvent } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 
 @Injectable({
@@ -103,4 +104,49 @@ export class BoardService {
   postBoardMessage(boardId: string, text: string): Observable<BoardMessage> {
     return this.http.post<BoardMessage>(`${this.apiUrl}/boards/${boardId}/messages`, { text });
   }
+
+  // ---- Task attachments (proof of progress) ----
+
+  getAttachments(cardId: string): Observable<CardAttachment[]> {
+    return this.http.get<CardAttachment[]>(`${this.apiUrl}/cards/${cardId}/attachments`);
+  }
+
+  uploadAttachment(cardId: string, file: File, caption?: string): Observable<HttpEvent<CardAttachment>> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    if (caption) form.append('caption', caption);
+    return this.http.post<CardAttachment>(
+      `${this.apiUrl}/cards/${cardId}/attachments`, form,
+      { reportProgress: true, observe: 'events' });
+  }
+
+  deleteAttachment(attachmentId: string): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/attachments/${attachmentId}`);
+  }
+
+  /** Authenticated download/preview: fetch as blob (JWT header needed). */
+  downloadAttachment(attachmentId: string, inline = false): Observable<Blob> {
+    return this.http.get(
+      `${this.apiUrl}/attachments/${attachmentId}/download${inline ? '?inline=true' : ''}`,
+      { responseType: 'blob' });
+  }
+
+  // ---- Manager approval ----
+
+  submitForApproval(cardId: string): Observable<Card> {
+    return this.http.post<Card>(`${this.apiUrl}/cards/${cardId}/submit`, {});
+  }
+
+  reviewCard(cardId: string, approve: boolean, note?: string): Observable<Card> {
+    return this.http.post<Card>(`${this.apiUrl}/cards/${cardId}/review`, { approve, note });
+  }
+
+  getMemberProgress(boardId?: string | null, days?: number | null): Observable<MemberProgressReport> {
+    const params: string[] = [];
+    if (boardId) params.push(`boardId=${boardId}`);
+    if (days) params.push(`days=${days}`);
+    const query = params.length ? `?${params.join('&')}` : '';
+    return this.http.get<MemberProgressReport>(`${this.apiUrl}/dashboard/members${query}`);
+  }
 }
+

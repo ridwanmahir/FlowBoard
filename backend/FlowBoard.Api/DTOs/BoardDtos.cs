@@ -104,6 +104,18 @@ namespace FlowBoard.Api.DTOs
         public List<UserDto> Assignees { get; set; } = new();
         public List<LabelDto> Labels { get; set; } = new();
         public int CommentsCount { get; set; }
+        public int AttachmentsCount { get; set; }
+        // 0 NotSubmitted, 1 PendingApproval, 2 Approved, 3 Rejected
+        public ApprovalStatus ApprovalStatus { get; set; }
+        public Guid? SubmittedById { get; set; }
+        public string? SubmittedByName { get; set; }
+        public DateTime? SubmittedAt { get; set; }
+        public Guid? ReviewedById { get; set; }
+        public string? ReviewedByName { get; set; }
+        public DateTime? ReviewedAt { get; set; }
+        public string? ReviewNote { get; set; }
+        // First image attachment, shown as the card cover thumbnail.
+        public Guid? CoverAttachmentId { get; set; }
         public int ChecklistCompletedCount { get; set; }
         public int ChecklistTotalCount { get; set; }
     }
@@ -177,5 +189,12 @@ namespace FlowBoard.Api.DTOs
         public string Action { get; set; } = string.Empty;
         public string Details { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }
+    }
+
+    public class ReviewCardDto
+    {
+        public bool Approve { get; set; }
+        // Required when rejecting, optional when approving.
+        public string? Note { get; set; }
     }
 }

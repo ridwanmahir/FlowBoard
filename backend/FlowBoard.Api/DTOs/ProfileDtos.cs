@@ -11,6 +11,8 @@ namespace FlowBoard.Api.DTOs
         public int CompletedTasks { get; set; }
         public int CommentsCount { get; set; }
         public int ChatMessagesCount { get; set; }
+        // Files/screenshots uploaded to tasks as proof of progress.
+        public int AttachmentsCount { get; set; }
     }
 
     public class UserProfileDto

@@ -1,7 +1,9 @@
 using System;
+using System.IO;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using FlowBoard.Api.DTOs;
@@ -145,5 +147,59 @@ namespace FlowBoard.Api.Controllers
                 await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId.Value, "CommentAdded", comment);
             return Ok(comment);
         }
+        // ---- Task attachments: files/screenshots as proof of progress ----
+
+        [HttpGet("{id}/attachments")]
+        public async Task<IActionResult> GetAttachments(Guid id)
+        {
+            var attachments = await _boardService.GetAttachmentsAsync(id, GetUserId());
+            if (attachments == null) return NotFound(new { message = "Task not found." });
+            return Ok(attachments);
+        }
+
+        [HttpPost("{id}/attachments")]
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public async Task<IActionResult> UploadAttachment(Guid id, IFormFile file, [FromForm] string? caption)
+        {
+            if (file == null || file.Length == 0)
+                return BadRequest(new { message = "Choose a file to upload." });
+            using var stream = new MemoryStream();
+            await file.CopyToAsync(stream);
+            var result = await _boardService.AddAttachmentAsync(
+                id, GetUserId(), file.FileName, file.ContentType, stream.ToArray(), caption);
+            if (!result.Ok)
+                return StatusCode(result.StatusCode, new { message = result.Error });
+            if (result.BoardId.HasValue)
+                await HubNotify.BoardChangedAsync(_hubContext, _boardService, result.BoardId.Value,
+                    "AttachmentAdded", result.Attachment);
+            return Ok(result.Attachment);
+        }
+
+        // ---- Manager approval ----
+
+        [HttpPost("{id}/submit")]
+        public async Task<IActionResult> SubmitForApproval(Guid id)
+        {
+            var (card, status, error, boardId) =
+                await _boardService.SubmitCardForApprovalAsync(id, GetUserId());
+            if (card == null) return StatusCode(status, new { message = error });
+            if (boardId.HasValue)
+                await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId.Value,
+                    "CardSubmitted", card);
+            return Ok(card);
+        }
+
+        [HttpPost("{id}/review")]
+        public async Task<IActionResult> Review(Guid id, [FromBody] ReviewCardDto dto)
+        {
+            var (card, status, error, boardId) =
+                await _boardService.ReviewCardAsync(id, GetUserId(), dto.Approve, dto.Note);
+            if (card == null) return StatusCode(status, new { message = error });
+            if (boardId.HasValue)
+                await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId.Value,
+                    dto.Approve ? "CardApproved" : "CardRejected", card);
+            return Ok(card);
+        }
+
     }
 }

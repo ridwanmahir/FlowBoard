@@ -23,10 +23,26 @@ a board — powered by **ASP.NET Core 11 Web API**, **Entity Framework Core**,
   descriptions, assignees, labels, due dates with overdue/due-soon chips,
   priorities, checklists, and chat-style comments.
 - **Realtime dashboard** (`/dashboard`) — completion donut, per-board
-  progress bars, tasks by status/priority, team workload, upcoming
-  deadlines, recent activity; refreshes live over SignalR. A task counts
-  as *completed* when it sits in a Done/Complete/Finished list (stated in
-  the UI).
+  progress bars, tasks by status/priority, upcoming deadlines, recent
+  activity; refreshes live over SignalR.
+- **Member progress** — per-member assigned / not-started / in-progress /
+  awaiting-approval / approved-done with completion %, overdue, checklist,
+  comments/chat and 📎 evidence counts, last activity, board + period
+  (7/30 days/all) filters and sorting. Unassigned tasks count toward
+  nobody. Clicking a member shows their breakdown and assigned tasks.
+- **Task attachments (proof of progress)** — attach screenshots/files to
+  each card by drag-and-drop, browse, or paste (Ctrl+V); image gallery +
+  lightbox, cover thumbnail and 📎 count on the card, download/delete with
+  role checks. Images/PDF/text/CSV/Office/ZIP, max 5 MB and 20 per card,
+  type + magic-byte validated, bytes stored in PostgreSQL (host disks are
+  ephemeral). Viewers can view/download but not upload.
+- **Manager approval workflow** — members submit work for approval
+  (button, or by moving a card into a Done list); only the board
+  **Owner/Admin can approve or reject** (reject needs a note and sends the
+  card back; admins cannot approve their own submissions, the owner can).
+  A task counts as **done only once approved** — pending work is shown
+  separately everywhere, with a pending-approvals queue on the dashboard
+  and board header, activity/chat system notes, and live SignalR updates.
 - **Board chat** — persisted messages with bubbles, presence dots, typing
   indicators, unread badges, day grouping, Enter-to-send; viewers can
   read but not post.

@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using Microsoft.AspNetCore.Identity;
 using FlowBoard.Api.Models;
@@ -36,6 +39,7 @@ namespace FlowBoard.Api.Data
             {
                 BackfillSeedProfiles(context);
                 SeedWelcomeChat(context);
+                SeedSampleAttachment(context);
                 return; // Already seeded
             }
 
@@ -134,7 +138,124 @@ namespace FlowBoard.Api.Data
             context.Cards.AddRange(card1, card2);
             context.SaveChanges();
 
+            // Assign the sample cards so member progress has data to show.
+            context.CardAssignees.AddRange(
+                new CardAssignee { CardId = card1.Id, UserId = demoUser.Id },
+                new CardAssignee { CardId = card2.Id, UserId = adminUser.Id });
+            context.SaveChanges();
+
             SeedWelcomeChat(context);
+            SeedSampleAttachment(context);
+        }
+
+
+        // One sample progress screenshot on the demo board so attachments
+        // are visible immediately. Idempotent: keyed by caption, runs on
+        // existing databases too, never duplicates.
+        private static void SeedSampleAttachment(FlowBoardDbContext context)
+        {
+            const string caption = "Sample progress screenshot";
+            if (context.Attachments.Any(a => a.Caption == caption)) return;
+            var board = context.Boards.FirstOrDefault(b => b.Title == "Product Roadmap & MVP");
+            var sarah = context.Users.FirstOrDefault(u => u.Email == "sarah@gmail.com");
+            if (board == null || sarah == null) return;
+            var card = context.Cards
+                .Where(c => c.List.BoardId == board.Id)
+                .OrderBy(c => c.CreatedAt)
+                .Skip(1).FirstOrDefault()
+                ?? context.Cards.FirstOrDefault(c => c.List.BoardId == board.Id);
+            if (card == null) return;
+            var png = BuildSamplePng();
+            context.Attachments.Add(new Attachment
+            {
+                CardId = card.Id,
+                FileName = "sample-progress-screenshot.png",
+                FileUrl = string.Empty,
+                ContentType = "image/png",
+                SizeBytes = png.Length,
+                Data = png,
+                Caption = caption,
+                UploadedById = sarah.Id
+            });
+            context.SaveChanges();
+        }
+
+        /// <summary>
+        /// A small generated 640x360 PNG (gradient + progress bars) so the
+        /// demo shows a real image attachment without shipping a binary.
+        /// Minimal PNG encoder: stored/zlib-compressed scanlines + CRC32.
+        /// </summary>
+        private static byte[] BuildSamplePng()
+        {
+            const int width = 640, height = 360;
+            var raw = new MemoryStream();
+            for (var y = 0; y < height; y++)
+            {
+                raw.WriteByte(0); // filter: none
+                for (var x = 0; x < width; x++)
+                {
+                    // Indigo-to-teal gradient background.
+                    var r = (byte)(79 + (8 - 79) * x / width);
+                    var g = (byte)(70 + (145 - 70) * x / width);
+                    var b = (byte)(229 + (178 - 229) * x / width);
+                    // White card panel.
+                    if (x is >= 70 and < 570 && y is >= 60 and < 300) { r = 248; g = 250; b = 252; }
+                    // Progress bars inside the panel (done / pending / todo).
+                    if (x is >= 110 and < 530 && y is >= 120 and < 146) { r = 226; g = 232; b = 240; }
+                    if (x is >= 110 and < 446 && y is >= 120 and < 146) { r = 22; g = 163; b = 74; }
+                    if (x is >= 110 and < 530 && y is >= 170 and < 196) { r = 226; g = 232; b = 240; }
+                    if (x is >= 110 and < 362 && y is >= 170 and < 196) { r = 245; g = 158; b = 11; }
+                    if (x is >= 110 and < 530 && y is >= 220 and < 246) { r = 226; g = 232; b = 240; }
+                    if (x is >= 110 and < 236 && y is >= 220 and < 246) { r = 79; g = 70; b = 229; }
+                    raw.WriteByte(r); raw.WriteByte(g); raw.WriteByte(b);
+                }
+            }
+            var compressed = new MemoryStream();
+            using (var zlib = new ZLibStream(compressed, CompressionLevel.SmallestSize, leaveOpen: true))
+            {
+                var bytes = raw.ToArray();
+                zlib.Write(bytes, 0, bytes.Length);
+            }
+            var png = new MemoryStream();
+            png.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+            void Chunk(string type, byte[] data)
+            {
+                var typeBytes = System.Text.Encoding.ASCII.GetBytes(type);
+                var length = BitConverter.GetBytes(data.Length);
+                if (BitConverter.IsLittleEndian) Array.Reverse(length);
+                png.Write(length); png.Write(typeBytes); png.Write(data);
+                var crcData = new byte[typeBytes.Length + data.Length];
+                typeBytes.CopyTo(crcData, 0); data.CopyTo(crcData, typeBytes.Length);
+                var crc = BitConverter.GetBytes(Crc32(crcData));
+                if (BitConverter.IsLittleEndian) Array.Reverse(crc);
+                png.Write(crc);
+            }
+            var ihdr = new byte[13];
+            void PutInt(int offset, int value)
+            {
+                var bytes = BitConverter.GetBytes(value);
+                if (BitConverter.IsLittleEndian) Array.Reverse(bytes);
+                bytes.CopyTo(ihdr, offset);
+            }
+            PutInt(0, width); PutInt(4, height);
+            ihdr[8] = 8;  // bit depth
+            ihdr[9] = 2;  // colour type RGB
+            Chunk("IHDR", ihdr);
+            Chunk("IDAT", compressed.ToArray());
+            Chunk("IEND", Array.Empty<byte>());
+            return png.ToArray();
+        }
+
+        private static uint Crc32(byte[] data)
+        {
+            var crc = 0xFFFFFFFFu;
+            foreach (var b in data)
+            {
+                crc ^= b;
+                for (var i = 0; i < 8; i++)
+                    crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+            }
+            return crc ^ 0xFFFFFFFFu;
         }
 
         // Give the seeded demo accounts a real profile on databases created

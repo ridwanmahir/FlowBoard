@@ -6,7 +6,9 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ProfileService } from '../core/services/profile.service';
 import { AuthService } from '../core/services/auth.service';
-import { UserProfile } from '../core/models/models';
+import { MemberProgress, UserProfile } from '../core/models/models';
+import { BoardService } from '../core/services/board.service';
+import { relativeTime } from './format';
 import { AvatarComponent } from './avatar.component';
 
 /** What the caller already knows about the member (shown while loading). */
@@ -75,7 +77,46 @@ export interface MemberProfileFallback {
             <div><dt>Completed</dt><dd>{{ profile.stats.completedTasks }}</dd></div>
             <div><dt>Comments</dt><dd>{{ profile.stats.commentsCount }}</dd></div>
             <div><dt>Chat</dt><dd>{{ profile.stats.chatMessagesCount }}</dd></div>
+            <div><dt>Evidence 📎</dt><dd>{{ profile.stats.attachmentsCount }}</dd></div>
           </dl>
+
+          <div *ngIf="progress" class="member-progress">
+            <div class="d-flex justify-content-between align-items-baseline">
+              <strong class="small">Work progress</strong>
+              <span class="member-progress-percent">{{ progress.completionPercent }}%</span>
+            </div>
+            <div class="progress member-progress-bar" role="progressbar"
+                 [attr.aria-valuenow]="progress.completionPercent" aria-valuemin="0" aria-valuemax="100"
+                 [attr.aria-label]="displayName + ' has completed ' + progress.completionPercent + ' percent of assigned tasks (approved)'">
+              <div class="progress-bar" [style.width.%]="progress.completionPercent"></div>
+            </div>
+            <p class="small text-muted mb-2">
+              ✓ {{ progress.doneTasks }} approved done
+              <span *ngIf="progress.pendingApprovalTasks">· ⏳ {{ progress.pendingApprovalTasks }} awaiting approval</span>
+              <span *ngIf="progress.rejectedTasks">· ↩ {{ progress.rejectedTasks }} sent back</span>
+              · {{ progress.inProgressTasks }} in progress · {{ progress.notStartedTasks }} not started
+              <span *ngIf="progress.overdueTasks" class="text-danger fw-semibold">· {{ progress.overdueTasks }} overdue</span>
+              <br>📎 {{ progress.attachmentsCount }} evidence files
+              <span *ngIf="progress.checklistTotal">· ☑ {{ progress.checklistDone }}/{{ progress.checklistTotal }} checklist</span>
+              <span *ngIf="progress.lastActivityAt">· active {{ relativeTime(progress.lastActivityAt) }}</span>
+            </p>
+            <p class="small text-muted mb-2">Done counts only after the owner/manager approves.</p>
+            <ul class="member-tasks" *ngIf="progress.tasks.length">
+              <li *ngFor="let task of progress.tasks.slice(0, 8)">
+                <span class="chip flex-none" [ngClass]="statusClass(task.status)">{{ statusLabel(task.status) }}</span>
+                <span class="flex-grow-1 member-task-meta">
+                  <a [routerLink]="['/boards', task.boardId]" (click)="closed.emit()" class="fw-semibold text-decoration-none">{{ task.title }}</a>
+                  <span class="small text-muted d-block">
+                    {{ task.boardTitle }} · {{ task.listTitle }}
+                    <span *ngIf="task.attachmentsCount">· 📎 {{ task.attachmentsCount }}</span>
+                    <span *ngIf="task.dueDate">· due {{ task.dueDate | date:'MMM d' }}</span>
+                    <span *ngIf="task.isOverdue" class="text-danger fw-semibold">· overdue</span>
+                  </span>
+                </span>
+              </li>
+            </ul>
+            <p *ngIf="progress.assignedTasks === 0" class="small text-muted mb-0">No assigned tasks yet — assign a card to track their progress.</p>
+          </div>
 
           <a *ngIf="isSelf" routerLink="/profile" class="btn btn-primary mt-3" (click)="closed.emit()">
             View my profile
@@ -120,6 +161,13 @@ export interface MemberProfileFallback {
     }
     .member-stats dd { font-size: 1.35rem; font-weight: 800; margin: 0; order: 1; }
     .member-stats > div { display: flex; flex-direction: column; }
+    .member-progress { text-align: left; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--fb-border); }
+    .member-progress-percent { font-size: 1.2rem; font-weight: 800; color: var(--fb-accent-text); }
+    .member-progress-bar { height: 10px; border-radius: 999px; background: var(--fb-surface-3); margin: .4rem 0 .6rem; overflow: hidden; }
+    .member-progress-bar .progress-bar { background: linear-gradient(90deg, var(--fb-accent), var(--fb-brand-2)); border-radius: 999px; }
+    .member-tasks { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .45rem; }
+    .member-tasks li { display: flex; align-items: center; gap: .55rem; }
+    .member-task-meta { min-width: 0; overflow-wrap: anywhere; }
     @media (max-width: 420px) {
       .member-stats { grid-template-columns: repeat(3, 1fr); }
     }
@@ -136,19 +184,28 @@ export class MemberProfileModalComponent implements OnChanges, OnDestroy {
   @ViewChild('closeBtn') private closeBtn?: ElementRef<HTMLButtonElement>;
 
   profile: UserProfile | null = null;
+  progress: MemberProgress | null = null;
   loading = false;
   error = '';
   private previouslyFocused: HTMLElement | null = null;
 
   constructor(
     private profileService: ProfileService,
-    private authService: AuthService
+    private authService: AuthService,
+    private boardService: BoardService
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['userId'] && this.userId) {
       this.profile = null;
+      this.progress = null;
       this.load();
+      this.boardService.getMemberProgress().subscribe({
+        next: (report) => {
+          this.progress = report.members.find(m => m.userId === this.userId) ?? null;
+        },
+        error: () => undefined
+      });
       this.previouslyFocused = document.activeElement as HTMLElement | null;
       setTimeout(() => this.closeBtn?.nativeElement.focus());
     }
@@ -199,6 +256,15 @@ export class MemberProfileModalComponent implements OnChanges, OnDestroy {
     }
   }
 
+  relativeTime(iso: string): string { return relativeTime(iso); }
+  statusLabel(status: string): string {
+    return { 'done': '✓ Done', 'pending-approval': '⏳ Pending', 'rejected': '↩ Rejected',
+             'in-progress': 'In progress', 'not-started': 'Not started' }[status] ?? status;
+  }
+  statusClass(status: string): string {
+    return { 'done': 'bg-success text-white', 'pending-approval': 'bg-warning text-dark',
+             'rejected': 'bg-danger text-white' }[status] ?? 'chip-due';
+  }
   get isSelf(): boolean {
     return !!this.userId && this.authService.currentUser()?.id === this.userId;
   }
