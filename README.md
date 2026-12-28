@@ -7,9 +7,11 @@ a board — powered by **ASP.NET Core 11 Web API**, **Entity Framework Core**,
 **PostgreSQL**, **JWT authentication**, **SignalR WebSockets**, **Angular 21**,
 **Bootstrap 5**, and **RxJS**.
 
-> **Live demo:** _not deployed yet — deployment is prepared and documented
-> below; see [Deployment](#deployment-vercel--external-backend)._
-> Local demo login: `demo@gmail.com` / `Password123!` (seeded automatically).
+> **Live demo:** **https://flowboard-nine-tau.vercel.app**
+> (frontend on Vercel Hobby, API + PostgreSQL on Render free tier:
+> https://flowboard-api-4mb9.onrender.com — the free API sleeps when
+> idle, so the first request after a break can take ~30–60s).
+> Demo login: `demo@gmail.com` / `Password123!` (seeded automatically).
 
 ## Features
 
@@ -104,7 +106,7 @@ The frontend API address lives in `frontend/src/environments/`:
 **Honest architecture note:** Vercel hosts the Angular frontend only.
 ASP.NET Core + PostgreSQL + SignalR WebSockets cannot run on Vercel, so
 the backend needs its own host and the database a managed Postgres.
-Everything below is prepared in this repo; nothing is deployed yet.
+This setup is live: frontend on Vercel, backend + Postgres on Render free tier (see the live demo link at the top).
 
 **Order of operations:**
 
