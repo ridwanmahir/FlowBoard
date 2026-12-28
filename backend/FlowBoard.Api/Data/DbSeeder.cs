@@ -9,6 +9,29 @@ namespace FlowBoard.Api.Data
     {
         public static void SeedData(FlowBoardDbContext context)
         {
+            // Demo accounts use gmail.com addresses. Rename the seeded users in
+            // existing databases (keeping their boards and memberships) instead
+            // of reseeding, so demo@gmail.com works everywhere.
+            var renamed = false;
+            foreach (var (oldEmail, newEmail) in new[]
+            {
+                ("demo@flowboard.com", "demo@gmail.com"),
+                ("sarah@flowboard.com", "sarah@gmail.com")
+            })
+            {
+                var existing = context.Users.FirstOrDefault(u => u.Email == oldEmail);
+                if (existing != null && !context.Users.Any(u => u.Email == newEmail))
+                {
+                    existing.Email = newEmail;
+                    existing.AvatarUrl = $"https://api.dicebear.com/7.x/avataaars/svg?seed={newEmail}";
+                    renamed = true;
+                }
+            }
+            if (renamed)
+            {
+                context.SaveChanges();
+            }
+
             if (context.Users.Any())
             {
                 return; // Already seeded
@@ -20,8 +43,8 @@ namespace FlowBoard.Api.Data
             {
                 Id = Guid.NewGuid(),
                 FullName = "Demo User",
-                Email = "demo@flowboard.com",
-                AvatarUrl = "https://api.dicebear.com/7.x/avataaars/svg?seed=demo@flowboard.com"
+                Email = "demo@gmail.com",
+                AvatarUrl = "https://api.dicebear.com/7.x/avataaars/svg?seed=demo@gmail.com"
             };
             demoUser.PasswordHash = passwordHasher.HashPassword(demoUser, "Password123!");
 
@@ -29,8 +52,8 @@ namespace FlowBoard.Api.Data
             {
                 Id = Guid.NewGuid(),
                 FullName = "Sarah Connor",
-                Email = "sarah@flowboard.com",
-                AvatarUrl = "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah@flowboard.com"
+                Email = "sarah@gmail.com",
+                AvatarUrl = "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah@gmail.com"
             };
             adminUser.PasswordHash = passwordHasher.HashPassword(adminUser, "Password123!");
 

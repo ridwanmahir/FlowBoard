@@ -1,15 +1,11 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
-import { LoginComponent } from './features/auth/login/login.component';
-import { RegisterComponent } from './features/auth/register/register.component';
-import { BoardListComponent } from './features/boards/board-list.component';
-import { BoardDetailComponent } from './features/board/board-detail.component';
 
 export const routes: Routes = [
-  { path: 'login', component: LoginComponent },
-  { path: 'register', component: RegisterComponent },
-  { path: 'boards', component: BoardListComponent, canActivate: [authGuard] },
-  { path: 'boards/:id', component: BoardDetailComponent, canActivate: [authGuard] },
+  { path: 'login', title: 'Log in · FlowBoard', loadComponent: () => import('./features/auth/login/login.component').then(m => m.LoginComponent) },
+  { path: 'register', title: 'Create account · FlowBoard', loadComponent: () => import('./features/auth/register/register.component').then(m => m.RegisterComponent) },
+  { path: 'boards', title: 'My Boards · FlowBoard', canActivate: [authGuard], loadComponent: () => import('./features/boards/board-list.component').then(m => m.BoardListComponent) },
+  { path: 'boards/:id', title: 'Board · FlowBoard', canActivate: [authGuard], loadComponent: () => import('./features/board/board-detail.component').then(m => m.BoardDetailComponent) },
   { path: '', redirectTo: 'boards', pathMatch: 'full' },
   { path: '**', redirectTo: 'boards' }
 ];

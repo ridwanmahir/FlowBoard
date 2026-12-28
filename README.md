@@ -7,10 +7,10 @@ FlowBoard is a Trello-style portfolio project built with **ASP.NET Core 11 Web A
 - **Authentication:** JWT registration, login, and `/api/auth/me` with secure password hashing.
 - **Boards & Roles:** Create boards, invite members by email, and manage roles (Owner, Admin, Member, Viewer).
 - **Lists & Cards:** CRUD operations for lists and cards with decimal positioning for drag-and-drop.
-- **Card Details:** Descriptions, assignees, labels, due dates, priorities, checklists, comments, and file attachments.
+- **Card Details:** Descriptions, assignees, labels, due dates, priorities, and comments.
 - **Real-Time Collaboration:** Instant updates across clients via SignalR (`/hubs/board`) with group presence.
-- **Activity Log & Notifications:** Board activity history and user notifications.
-- **UI / UX:** Responsive Bootstrap 5 layout with loading/empty states and modals.
+- **Activity Log:** Board activity history in a slide-out panel.
+- **UI / UX:** Polished responsive Bootstrap 5 layout with loading, empty, and error states, toasts, and modals.
 
 ## Tech Stack
 
@@ -50,5 +50,5 @@ Open `http://localhost:4200` in your browser.
 
 ## Demo Credentials
 
-- **Email:** `demo@flowboard.com`
+- **Email:** `demo@gmail.com`
 - **Password:** `Password123!`

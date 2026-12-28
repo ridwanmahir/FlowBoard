@@ -14,106 +14,133 @@ import { Subscription } from 'rxjs';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, DragDropModule],
   template: `
-    <div *ngIf="loading" class="text-center py-5 mt-5">
-      <div class="spinner-border text-primary" role="status"></div>
-      <p class="text-muted mt-2">Loading board...</p>
+    <div *ngIf="loading" class="text-center py-5 mt-5" role="status" aria-label="Loading board">
+      <div class="spinner-border text-primary"></div>
+      <p class="text-muted mt-2">Loading board…</p>
     </div>
 
-    <div *ngIf="!loading && board" class="board-container d-flex flex-column vh-100" [style.background-color]="board.backgroundColor || '#0079bf'">
+    <div *ngIf="!loading && loadError" class="container my-5">
+      <div class="alert alert-danger" role="alert">{{ loadError }}</div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-primary" (click)="loadBoard()">Retry</button>
+        <a routerLink="/boards" class="btn btn-outline-secondary">Back to My Boards</a>
+      </div>
+    </div>
+
+    <div *ngIf="!loading && board" class="board-shell" [style.background]="'linear-gradient(160deg, ' + (board.backgroundColor || '#4f46e5') + ' 0%, rgba(2,6,23,.72) 130%)'">
       <!-- Navbar / Header -->
-      <nav class="navbar navbar-dark px-4 py-2 bg-dark bg-opacity-25 justify-content-between align-items-center">
+      <header class="board-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="d-flex align-items-center gap-3">
-          <a routerLink="/boards" class="btn btn-sm btn-light bg-opacity-25 text-white border-0">&larr; Boards</a>
-          <h4 class="text-white fw-bold mb-0">{{ board.title }}</h4>
-          <span class="badge bg-light bg-opacity-25 text-white">{{ board.lists.length }} Lists</span>
+          <a routerLink="/boards" class="btn btn-sm btn-glass" aria-label="Back to My Boards">&larr; My Boards</a>
+          <h1 class="h5 text-white fw-bold mb-0 text-truncate board-title" [title]="board.title">{{ board.title }}</h1>
+          <span class="badge badge-glass">{{ board.lists.length }} {{ board.lists.length === 1 ? 'list' : 'lists' }}</span>
+          <span *ngIf="!canEdit" class="badge bg-warning text-dark" title="You have view-only access to this board">View only</span>
         </div>
         <div class="d-flex align-items-center gap-3">
           <!-- Members avatars -->
           <div class="d-flex align-items-center">
-            <div *ngFor="let m of board!.members" class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold me-1"
-                 style="width: 32px; height: 32px; font-size: 12px; overflow: hidden;" title="{{m.fullName}} ({{m.role}})">
+            <span *ngFor="let m of board!.members" class="avatar me-1" role="img"
+                 [title]="m.fullName + ' — ' + roleName(m.role)" [attr.aria-label]="m.fullName + ', ' + roleName(m.role)">
               <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" class="w-100 h-100 object-fit-cover" alt="{{m.fullName}}">
-              <span *ngIf="!m.avatarUrl">{{ m.fullName.charAt(0) }}</span>
-            </div>
-            <button class="btn btn-sm btn-light bg-opacity-25 text-white border-0 ms-2" data-bs-toggle="modal" data-bs-target="#inviteModal">+ Invite</button>
+              <span *ngIf="!m.avatarUrl" aria-hidden="true">{{ initials(m.fullName) }}</span>
+            </span>
+            <button *ngIf="canEdit" class="btn btn-sm btn-glass ms-2" data-bs-toggle="modal" data-bs-target="#inviteModal">+ Invite member</button>
           </div>
-          <button class="btn btn-sm btn-light bg-opacity-25 text-white border-0" data-bs-toggle="offcanvas" data-bs-target="#activityOffcanvas" (click)="loadActivities()">Activity</button>
-          <button class="btn btn-sm btn-outline-light" (click)="logout()">Log Out</button>
+          <button class="btn btn-sm btn-glass" data-bs-toggle="offcanvas" data-bs-target="#activityOffcanvas" (click)="loadActivities()">Activity log</button>
+          <button class="btn btn-sm btn-ghost-light" (click)="logout()">Log out</button>
         </div>
-      </nav>
+      </header>
 
       <!-- Board Lists Area -->
-      <div class="flex-grow-1 overflow-x-auto p-4 d-flex align-items-start gap-3 board-canvas">
-        <div *ngFor="let list of board.lists" class="card list-column bg-light border-0 shadow-sm flex-shrink-0">
-          <div class="card-header bg-transparent border-0 d-flex justify-content-between align-items-center py-2 px-3">
-            <h6 class="fw-bold mb-0 text-dark">{{ list.title }}</h6>
-            <div class="dropdown">
-              <button class="btn btn-sm btn-link text-dark text-decoration-none" data-bs-toggle="dropdown">&hellip;</button>
-              <ul class="dropdown-menu">
-                <li><button class="dropdown-item text-danger small" (click)="deleteList(list.id)">Delete List</button></li>
+      <main class="board-canvas" aria-label="Board lists">
+        <section *ngFor="let list of board.lists" class="list-column" [attr.aria-label]="'List: ' + list.title">
+          <div class="list-head">
+            <h2 class="h6 fw-bold mb-0 text-dark text-truncate" [title]="list.title">{{ list.title }}</h2>
+            <span class="list-count" [attr.aria-label]="list.cards.length + ' cards'">{{ list.cards.length }}</span>
+            <div class="dropdown ms-auto" *ngIf="canEdit">
+              <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false"
+                      [attr.aria-label]="'Options for list ' + list.title" [title]="'Options for list ' + list.title">⋯</button>
+              <ul class="dropdown-menu dropdown-menu-end">
+                <li><button class="dropdown-item text-danger small" (click)="deleteList(list)">Delete list “{{ list.title }}”</button></li>
               </ul>
             </div>
           </div>
 
           <!-- Cards Container with CDK Drag and Drop -->
-          <div class="card-body p-2 overflow-y-auto card-list-body"
+          <div class="card-list-body"
                cdkDropList
                [cdkDropListData]="list.cards"
                [cdkDropListConnectedTo]="connectedDropLists"
                (cdkDropListDropped)="dropCard($event, list.id)">
-            <div *ngFor="let card of list.cards" class="card card-item mb-2 border-0 shadow-sm cursor-pointer p-2" cdkDrag (click)="openCardDetail(card)">
+            <article *ngFor="let card of list.cards" class="card-item" cdkDrag [cdkDragDisabled]="!canEdit"
+                     tabindex="0" role="button" [attr.aria-label]="'Open card ' + card.title"
+                     (click)="openCardDetail(card)" (keydown.enter)="openCardDetail(card)">
               <div class="d-flex justify-content-between align-items-start mb-1">
                 <span class="fw-semibold text-dark small">{{ card.title }}</span>
-                <span class="badge" [ngClass]="{
-                  'bg-danger': card.priority === 3,
+                <span class="chip" [ngClass]="{
+                  'bg-danger text-white': card.priority === 3,
                   'bg-warning text-dark': card.priority === 2,
                   'bg-info text-dark': card.priority === 1,
-                  'bg-secondary': card.priority === 0
-                }">{{ getPriorityName(card.priority) }}</span>
+                  'bg-secondary text-white': card.priority === 0
+                }" [title]="'Priority: ' + getPriorityName(card.priority)">{{ getPriorityName(card.priority) }}</span>
               </div>
-              <p *ngIf="card.description" class="text-muted small text-truncate mb-2" style="font-size: 11px;">{{ card.description }}</p>
+              <p *ngIf="card.description" class="text-muted small text-truncate mb-2">{{ card.description }}</p>
               <div class="d-flex justify-content-between align-items-center mt-1">
                 <div class="d-flex gap-1">
-                  <span *ngFor="let lbl of card.labels" class="badge" [style.background-color]="lbl.color" style="font-size: 9px;">{{ lbl.name }}</span>
+                  <span *ngFor="let lbl of card.labels" class="chip text-white" [style.background-color]="lbl.color">{{ lbl.name }}</span>
                 </div>
-                <div class="d-flex align-items-center gap-2 text-muted" style="font-size: 11px;">
-                  <span *ngIf="card.commentsCount > 0">💬 {{ card.commentsCount }}</span>
-                  <span *ngIf="card.dueDate">📅 {{ card.dueDate | date:'MMM d' }}</span>
+                <div class="d-flex align-items-center gap-2">
+                  <span *ngIf="card.checklistTotalCount > 0" class="chip chip-due" title="Checklist progress">☑ {{ card.checklistCompletedCount }}/{{ card.checklistTotalCount }}</span>
+                  <span *ngIf="card.commentsCount > 0" class="chip chip-due" [title]="card.commentsCount + ' comments'">💬 {{ card.commentsCount }}</span>
+                  <span *ngIf="card.dueDate" class="chip chip-due" [ngClass]="dueClass(card.dueDate)"
+                        [title]="'Due ' + (card.dueDate | date:'mediumDate')">📅 {{ card.dueDate | date:'MMM d' }}</span>
+                  <span *ngFor="let a of card.assignees" class="avatar avatar-sm" role="img"
+                        [title]="'Assigned to ' + a.fullName" [attr.aria-label]="'Assigned to ' + a.fullName">
+                    <img *ngIf="a.avatarUrl" [src]="a.avatarUrl" [alt]="a.fullName">
+                    <span *ngIf="!a.avatarUrl" aria-hidden="true">{{ initials(a.fullName) }}</span>
+                  </span>
                 </div>
               </div>
-            </div>
-            <div *ngIf="list.cards.length === 0" class="text-center text-muted py-3 small fst-italic">No cards yet</div>
+            </article>
+            <div *ngIf="list.cards.length === 0" class="empty-note">No cards in this list yet.{{ canEdit ? ' Add the first card below.' : '' }}</div>
           </div>
 
           <!-- Add Card Footer -->
-          <div class="card-footer bg-transparent border-0 p-2">
-            <div *ngIf="addingCardListId !== list.id">
-              <button class="btn btn-sm btn-light w-100 text-start text-muted fw-semibold" (click)="addingCardListId = list.id">+ Add a card</button>
-            </div>
+          <div class="p-2 pt-0" *ngIf="canEdit">
+            <button *ngIf="addingCardListId !== list.id" class="btn btn-sm btn-outline-secondary w-100 text-start fw-semibold"
+                    (click)="addingCardListId = list.id">+ Add a card to {{ list.title }}</button>
             <div *ngIf="addingCardListId === list.id">
-              <textarea class="form-control form-control-sm mb-2" [(ngModel)]="newCardTitle" placeholder="Enter card title..." rows="2"></textarea>
+              <label class="visually-hidden" [for]="'new-card-' + list.id">New card title for {{ list.title }}</label>
+              <textarea [id]="'new-card-' + list.id" class="form-control form-control-sm mb-2" [(ngModel)]="newCardTitle"
+                        placeholder="Card title, e.g. Design login page" rows="2" autofocus
+                        (keydown.enter)="$event.preventDefault(); createCard(list.id)"></textarea>
               <div class="d-flex gap-2">
-                <button class="btn btn-sm btn-primary" (click)="createCard(list.id)" [disabled]="!newCardTitle.trim()">Add Card</button>
-                <button class="btn btn-sm btn-secondary" (click)="addingCardListId = null">Cancel</button>
+                <button class="btn btn-sm btn-primary" (click)="createCard(list.id)" [disabled]="!newCardTitle.trim() || busy">Add card</button>
+                <button class="btn btn-sm btn-outline-secondary" (click)="addingCardListId = null; newCardTitle = ''">Cancel</button>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
         <!-- Add List Column -->
-        <div class="flex-shrink-0" style="width: 280px;">
-          <div *ngIf="!addingList" class="card bg-white bg-opacity-25 border-0 shadow-sm cursor-pointer p-3 text-white fw-semibold" (click)="addingList = true">
-            + Add another list
-          </div>
-          <div *ngIf="addingList" class="card bg-white p-3 shadow-sm border-0">
-            <input type="text" class="form-control form-control-sm mb-2" [(ngModel)]="newListTitle" placeholder="Enter list title...">
+        <ng-container *ngIf="canEdit">
+          <button *ngIf="!addingList" type="button" class="add-list-btn" (click)="addingList = true">+ Add another list</button>
+          <div *ngIf="addingList" class="add-list-form">
+            <label class="form-label fw-semibold small" for="new-list-title">New list name</label>
+            <input id="new-list-title" type="text" class="form-control form-control-sm mb-2" [(ngModel)]="newListTitle"
+                   placeholder="e.g. In Review" autofocus (keydown.enter)="createList()">
             <div class="d-flex gap-2">
-              <button class="btn btn-sm btn-primary" (click)="createList()" [disabled]="!newListTitle.trim()">Add List</button>
-              <button class="btn btn-sm btn-secondary" (click)="addingList = false">Cancel</button>
+              <button class="btn btn-sm btn-primary" (click)="createList()" [disabled]="!newListTitle.trim() || busy">Add list</button>
+              <button class="btn btn-sm btn-outline-secondary" (click)="addingList = false; newListTitle = ''">Cancel</button>
             </div>
           </div>
-        </div>
-      </div>
+        </ng-container>
+      </main>
+    </div>
+
+    <div *ngIf="toast" class="fb-toast" [ngClass]="toast.kind === 'error' ? 'bg-danger text-white' : 'bg-success text-white'" role="status" aria-live="polite">
+      <span>{{ toast.text }}</span>
+      <button type="button" class="btn-close btn-close-white ms-auto" aria-label="Dismiss message" (click)="toast = null"></button>
     </div>
 
     <!-- Card Detail Modal -->
@@ -121,31 +148,38 @@ import { Subscription } from 'rxjs';
       <div class="modal-dialog modal-lg">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title fw-bold text-dark">{{ selectedCard.title }}</h5>
+            <div class="flex-grow-1 me-3">
+            <label class="visually-hidden" for="card-title">Card title</label>
+            <input id="card-title" class="form-control fw-bold" [(ngModel)]="selectedCard.title" [disabled]="!canEdit"
+                   (change)="updateCardDetails()" aria-label="Card title">
+          </div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
             <div class="row">
               <div class="col-md-8">
                 <div class="mb-3">
-                  <label class="form-label fw-semibold small text-muted">Description</label>
-                  <textarea class="form-control" [(ngModel)]="selectedCard.description" rows="3"></textarea>
-                  <button class="btn btn-sm btn-primary mt-2" (click)="updateCardDetails()">Save Description</button>
+                  <label class="form-label fw-semibold small text-muted" for="card-desc">Description</label>
+                  <textarea id="card-desc" class="form-control" [(ngModel)]="selectedCard.description" rows="3" [disabled]="!canEdit"
+                            placeholder="Add more detail about this card…"></textarea>
+                  <button *ngIf="canEdit" class="btn btn-sm btn-primary mt-2" (click)="updateCardDetails()">Save description</button>
                 </div>
 
                 <!-- Comments Section -->
                 <div class="mt-4">
-                  <h6 class="fw-bold">Activity & Comments</h6>
+                  <h3 class="h6 fw-bold">Comments</h3>
                   <div class="mb-3">
-                    <textarea class="form-control form-control-sm mb-2" [(ngModel)]="newCommentText" placeholder="Write a comment..." rows="2"></textarea>
-                    <button class="btn btn-sm btn-primary" (click)="addComment()" [disabled]="!newCommentText.trim()">Comment</button>
+                    <label class="visually-hidden" for="new-comment">Write a comment</label>
+                    <textarea id="new-comment" class="form-control form-control-sm mb-2" [(ngModel)]="newCommentText" placeholder="Write a comment…" rows="2"></textarea>
+                    <button class="btn btn-sm btn-primary" (click)="addComment()" [disabled]="!newCommentText.trim() || busy">Post comment</button>
                   </div>
+                  <div *ngIf="cardComments.length === 0" class="empty-note">No comments yet. Start the conversation above.</div>
                   <div class="comment-list">
                     <div *ngFor="let comment of cardComments" class="d-flex gap-2 mb-3 bg-light p-2 rounded">
                       <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
                            style="width: 28px; height: 28px; font-size: 11px; overflow: hidden;">
                         <img *ngIf="comment.userAvatarUrl" [src]="comment.userAvatarUrl" class="w-100 h-100 object-fit-cover" alt="">
-                        <span *ngIf="!comment.userAvatarUrl">{{ comment.userFullName.charAt(0) }}</span>
+                        <span *ngIf="!comment.userAvatarUrl" aria-hidden="true">{{ initials(comment.userFullName) }}</span>
                       </div>
                       <div>
                         <div class="d-flex align-items-center gap-2">
@@ -161,8 +195,8 @@ import { Subscription } from 'rxjs';
 
               <div class="col-md-4 border-start">
                 <div class="mb-3">
-                  <label class="form-label fw-semibold small text-muted">Priority</label>
-                  <select class="form-select form-select-sm" [(ngModel)]="selectedCard.priority" (change)="updateCardDetails()">
+                  <label class="form-label fw-semibold small text-muted" for="card-priority">Priority</label>
+                  <select id="card-priority" class="form-select form-select-sm" [(ngModel)]="selectedCard.priority" [disabled]="!canEdit" (change)="updateCardDetails()">
                     <option [value]="0">Low</option>
                     <option [value]="1">Medium</option>
                     <option [value]="2">High</option>
@@ -171,21 +205,25 @@ import { Subscription } from 'rxjs';
                 </div>
 
                 <div class="mb-3">
-                  <label class="form-label fw-semibold small text-muted">Due Date</label>
-                  <input type="date" class="form-control form-control-sm" [ngModel]="selectedCard.dueDate | date:'yyyy-MM-dd'" (ngModelChange)="selectedCard.dueDate = $event; updateCardDetails()">
+                  <label class="form-label fw-semibold small text-muted" for="card-due">Due date</label>
+                  <input id="card-due" type="date" class="form-control form-control-sm" [disabled]="!canEdit" [ngModel]="selectedCard.dueDate | date:'yyyy-MM-dd'" (ngModelChange)="selectedCard.dueDate = $event || undefined; updateCardDetails()">
                 </div>
 
                 <div class="mb-3">
                   <label class="form-label fw-semibold small text-muted">Assignees</label>
                   <div class="d-flex flex-column gap-1">
                     <div *ngFor="let m of board!.members" class="form-check">
-                      <input class="form-check-input" type="checkbox" [checked]="isAssigned(m.userId)" (change)="toggleAssignee(m.userId)">
-                      <label class="form-check-label small">{{ m.fullName }}</label>
+                      <input class="form-check-input" type="checkbox" [id]="'assignee-' + m.userId" [disabled]="!canEdit" [checked]="isAssigned(m.userId)" (change)="toggleAssignee(m.userId)">
+                      <label class="form-check-label small" [for]="'assignee-' + m.userId">{{ m.fullName }} <span class="text-muted">({{ roleName(m.role) }})</span></label>
                     </div>
                   </div>
                 </div>
 
-                <button class="btn btn-outline-danger btn-sm w-100 mt-3" (click)="deleteCard(selectedCard.id)">Delete Card</button>
+                <div *ngIf="selectedCard.labels.length" class="mb-3">
+                  <span class="form-label fw-semibold small text-muted d-block">Labels</span>
+                  <span *ngFor="let lbl of selectedCard.labels" class="chip text-white me-1" [style.background-color]="lbl.color">{{ lbl.name }}</span>
+                </div>
+                <button *ngIf="canEdit" class="btn btn-outline-danger btn-sm w-100 mt-3" (click)="deleteCard(selectedCard)">Delete this card</button>
               </div>
             </div>
           </div>
@@ -198,26 +236,28 @@ import { Subscription } from 'rxjs';
       <div class="modal-dialog">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 class="modal-title fw-bold">Invite Member to Board</h5>
+            <h2 class="modal-title h5 fw-bold">Invite a member to this board</h2>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
             <div class="mb-3">
-              <label class="form-label fw-semibold">User Email</label>
-              <input type="email" class="form-control" [(ngModel)]="inviteEmail" placeholder="sarah&#64;flowboard.com">
+              <label class="form-label fw-semibold" for="invite-email">Teammate's email address</label>
+              <input id="invite-email" type="email" class="form-control" [(ngModel)]="inviteEmail" placeholder="teammate@gmail.com">
+              <div class="form-text">They must already have a FlowBoard account with this email.</div>
+              <div *ngIf="inviteError" class="alert alert-danger py-2 mt-2" role="alert">{{ inviteError }}</div>
             </div>
             <div class="mb-3">
-              <label class="form-label fw-semibold">Role</label>
-              <select class="form-select" [(ngModel)]="inviteRole">
-                <option [value]="1">Admin</option>
-                <option [value]="2">Member</option>
-                <option [value]="3">Viewer</option>
+              <label class="form-label fw-semibold" for="invite-role">Their role on this board</label>
+              <select id="invite-role" class="form-select" [(ngModel)]="inviteRole">
+                <option [value]="1">Admin — can edit and invite</option>
+                <option [value]="2">Member — can edit cards</option>
+                <option [value]="3">Viewer — can only look</option>
               </select>
             </div>
           </div>
           <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="closeInviteModal">Cancel</button>
-            <button type="button" class="btn btn-primary" (click)="inviteMember()" [disabled]="!inviteEmail.trim()">Send Invite</button>
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" id="closeInviteModal">Cancel</button>
+            <button type="button" class="btn btn-primary" (click)="inviteMember()" [disabled]="!inviteEmail.trim() || busy">{{ busy ? 'Inviting…' : 'Invite member' }}</button>
           </div>
         </div>
       </div>
@@ -226,14 +266,15 @@ import { Subscription } from 'rxjs';
     <!-- Activity Offcanvas -->
     <div class="offcanvas offcanvas-end" tabindex="-1" id="activityOffcanvas">
       <div class="offcanvas-header">
-        <h5 class="offcanvas-title fw-bold">Board Activity Log</h5>
+        <h2 class="offcanvas-title h5 fw-bold">Board activity</h2>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
       </div>
       <div class="offcanvas-body">
+        <div *ngIf="activities.length === 0" class="empty-note">No activity recorded yet. Changes to this board will appear here.</div>
         <div *ngFor="let act of activities" class="d-flex gap-2 mb-3 border-bottom pb-2">
           <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
                style="width: 28px; height: 28px; font-size: 11px;">
-            {{ act.userFullName.charAt(0) }}
+            {{ initials(act.userFullName) }}
           </div>
           <div>
             <span class="fw-semibold small text-dark">{{ act.userFullName }}</span>
@@ -244,31 +285,15 @@ import { Subscription } from 'rxjs';
       </div>
     </div>
   `,
-  styles: [`
-    .board-container {
-      overflow: hidden;
-    }
-    .board-canvas {
-      height: calc(100vh - 56px);
-    }
-    .list-column {
-      width: 280px;
-      max-height: 100%;
-      background-color: #ebecf0 !important;
-      border-radius: 12px;
-    }
-    .card-list-body {
-      max-height: calc(100vh - 220px);
-    }
-    .card-item {
-      border-radius: 8px;
-    }
-  `]
 })
 export class BoardDetailComponent implements OnInit, OnDestroy {
   boardId = '';
   board: Board | null = null;
   loading = true;
+  loadError = '';
+  busy = false;
+  toast: { kind: 'success' | 'error'; text: string } | null = null;
+  inviteError = '';
 
   addingList = false;
   newListTitle = '';
@@ -295,6 +320,7 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
+    void loadBootstrap();
     this.boardId = this.route.snapshot.paramMap.get('id') || '';
     if (this.boardId) {
       this.loadBoard();
@@ -314,51 +340,103 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     this.subs.unsubscribe();
   }
 
+  get canEdit(): boolean {
+    const me = this.authService.currentUser();
+    const member = this.board?.members.find(m => m.userId === me?.id);
+    return !!member && member.role <= 2; // Owner/Admin/Member can edit; Viewer is read-only
+  }
+
+  roleName(role: number): string {
+    return ['Owner', 'Admin', 'Member', 'Viewer'][role] ?? 'Member';
+  }
+
+  initials(name: string): string {
+    return (name || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('');
+  }
+
+  dueClass(dueDate: string): string {
+    const due = new Date(dueDate).getTime();
+    const now = Date.now();
+    if (due < now) return 'overdue';
+    if (due - now < 48 * 3600 * 1000) return 'soon';
+    return '';
+  }
+
+  private showToast(kind: 'success' | 'error', text: string) {
+    this.toast = { kind, text };
+    setTimeout(() => { if (this.toast?.text === text) this.toast = null; }, 4500);
+  }
+
+  private fail(action: string) {
+    return (err: any) => {
+      this.busy = false;
+      this.showToast('error', err.status === 403
+        ? 'You do not have permission to ' + action + ' on this board.'
+        : err.status === 0
+          ? 'Cannot reach the FlowBoard server (port 5000).'
+          : (err.error?.message || 'Could not ' + action + '. Please try again.'));
+      this.loadBoard();
+    };
+  }
+
   loadBoard() {
+    this.loadError = '';
     this.boardService.getBoard(this.boardId).subscribe({
       next: (data) => {
+        data.lists = (data.lists || []).sort((a, b) => a.position - b.position);
+        data.lists.forEach(l => l.cards = (l.cards || []).sort((a, b) => a.position - b.position));
         this.board = data;
         this.loading = false;
         this.connectedDropLists = data.lists.map(l => l.id);
       },
-      error: () => {
+      error: (err) => {
         this.loading = false;
-        this.router.navigate(['/boards']);
+        this.loadError = err.status === 403
+          ? 'You are not a member of this board, so it cannot be opened.'
+          : err.status === 0
+            ? 'Cannot reach the FlowBoard server. Make sure the backend is running on port 5000.'
+            : 'This board could not be loaded. It may have been deleted.';
       }
     });
   }
 
   createList() {
-    if (!this.newListTitle.trim()) return;
-    this.boardService.createList(this.boardId, this.newListTitle, 1000).subscribe({
+    const title = this.newListTitle.trim();
+    if (!title || this.busy) return;
+    this.busy = true;
+    const position = (this.board?.lists.length ?? 0) * 1000 + 1000;
+    this.boardService.createList(this.boardId, title, position).subscribe({
       next: () => {
-        this.newListTitle = '';
-        this.addingList = false;
+        this.busy = false; this.newListTitle = ''; this.addingList = false;
+        this.showToast('success', 'List “' + title + '” added.');
         this.loadBoard();
-      }
+      },
+      error: this.fail('add a list')
     });
   }
 
-  deleteList(listId: string) {
-    if (confirm('Delete this list?')) {
-      this.boardService.deleteList(this.boardId, listId).subscribe({
-        next: () => this.loadBoard()
+  deleteList(list: BoardList) {
+    if (confirm('Delete the list “' + list.title + '” and all ' + list.cards.length + ' card(s) in it? This cannot be undone.')) {
+      this.boardService.deleteList(this.boardId, list.id).subscribe({
+        next: () => { this.showToast('success', 'List “' + list.title + '” deleted.'); this.loadBoard(); },
+        error: this.fail('delete this list')
       });
     }
   }
 
   createCard(listId: string) {
-    if (!this.newCardTitle.trim()) return;
-    this.boardService.createCard({
-      listId,
-      title: this.newCardTitle,
-      position: 1000
-    }).subscribe({
+    const title = this.newCardTitle.trim();
+    if (!title || this.busy) return;
+    this.busy = true;
+    const list = this.board?.lists.find(l => l.id === listId);
+    const position = (list?.cards.length ?? 0) * 1000 + 1000;
+    this.boardService.createCard({ listId, title, position }).subscribe({
       next: () => {
-        this.newCardTitle = '';
-        this.addingCardListId = null;
+        this.busy = false; this.newCardTitle = ''; this.addingCardListId = null;
+        this.showToast('success', 'Card “' + title + '” added.');
         this.loadBoard();
-      }
+      },
+      error: this.fail('add a card')
     });
   }
 
@@ -377,7 +455,8 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     const card = event.container.data[event.currentIndex];
     const newPos = (event.currentIndex + 1) * 1000;
     this.boardService.moveCard(card.id, targetListId, newPos).subscribe({
-      next: () => this.loadBoard()
+      next: () => this.loadBoard(),
+      error: this.fail('move this card')
     });
   }
 
@@ -386,12 +465,13 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     this.boardService.getComments(card.id).subscribe({
       next: (comments) => this.cardComments = comments
     });
-    const modalEl = document.getElementById('cardDetailModal');
-    if (modalEl) {
-      // @ts-ignore
-      const modal = new bootstrap.Modal(modalEl);
-      modal.show();
-    }
+    setTimeout(() => {
+      const modalEl = document.getElementById('cardDetailModal');
+      if (modalEl) {
+        // @ts-ignore - Bootstrap JS bundle is loaded in main.ts
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      }
+    });
   }
 
   updateCardDetails() {
@@ -402,16 +482,23 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
       priority: Number(this.selectedCard.priority),
       dueDate: this.selectedCard.dueDate
     }).subscribe({
-      next: () => this.loadBoard()
+      next: () => { this.showToast('success', 'Card saved.'); this.loadBoard(); },
+      error: this.fail('save this card')
     });
   }
 
-  deleteCard(cardId: string) {
-    this.boardService.deleteCard(cardId).subscribe({
+  deleteCard(card: Card) {
+    if (!confirm('Delete the card “' + card.title + '”? This cannot be undone.')) return;
+    this.boardService.deleteCard(card.id).subscribe({
       next: () => {
-        document.querySelector('.btn-close')?.dispatchEvent(new MouseEvent('click'));
+        const modalEl = document.getElementById('cardDetailModal');
+        // @ts-ignore - Bootstrap JS bundle is loaded in main.ts
+        if (modalEl) bootstrap.Modal.getInstance(modalEl)?.hide();
+        this.selectedCard = null;
+        this.showToast('success', 'Card deleted.');
         this.loadBoard();
-      }
+      },
+      error: this.fail('delete this card')
     });
   }
 
@@ -423,39 +510,57 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     if (!this.selectedCard) return;
     if (this.isAssigned(userId)) {
       this.boardService.removeAssignee(this.selectedCard.id, userId).subscribe({
-        next: (card) => this.selectedCard = card
+        next: (card) => { this.selectedCard = card; this.loadBoard(); },
+        error: this.fail('change assignees')
       });
     } else {
       this.boardService.addAssignee(this.selectedCard.id, userId).subscribe({
-        next: (card) => this.selectedCard = card
+        next: (card) => { this.selectedCard = card; this.loadBoard(); },
+        error: this.fail('change assignees')
       });
     }
   }
 
   addComment() {
     if (!this.selectedCard || !this.newCommentText.trim()) return;
-    this.boardService.addComment(this.selectedCard.id, this.newCommentText).subscribe({
+    this.busy = true;
+    this.boardService.addComment(this.selectedCard.id, this.newCommentText.trim()).subscribe({
       next: (comment) => {
+        this.busy = false;
         this.cardComments.push(comment);
         this.newCommentText = '';
-      }
+        this.loadBoard();
+      },
+      error: this.fail('post a comment')
     });
   }
 
   inviteMember() {
-    if (!this.inviteEmail.trim()) return;
-    this.boardService.addMember(this.boardId, this.inviteEmail, Number(this.inviteRole)).subscribe({
+    const email = this.inviteEmail.trim();
+    if (!email || this.busy) return;
+    this.busy = true; this.inviteError = '';
+    this.boardService.addMember(this.boardId, email, Number(this.inviteRole)).subscribe({
       next: () => {
-        this.inviteEmail = '';
+        this.busy = false; this.inviteEmail = '';
         document.getElementById('closeInviteModal')?.click();
+        this.showToast('success', email + ' was added to this board as ' + this.roleName(Number(this.inviteRole)) + '.');
         this.loadBoard();
+      },
+      error: (err) => {
+        this.busy = false;
+        this.inviteError = err.status === 404
+          ? 'No FlowBoard account uses ' + email + ' yet. Ask them to register first, then invite again.'
+          : err.status === 403
+            ? 'Only board owners and admins can invite members.'
+            : (err.error?.message || 'That member could not be added. Check the email and try again.');
       }
     });
   }
 
   loadActivities() {
     this.boardService.getActivities(this.boardId).subscribe({
-      next: (acts) => this.activities = acts
+      next: (acts) => this.activities = acts,
+      error: () => this.showToast('error', 'Board activity could not be loaded.')
     });
   }
 
@@ -472,4 +577,14 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     this.authService.logout();
     this.router.navigate(['/login']);
   }
+}
+
+// Bootstrap's data-bs-* behaviours (modals, offcanvas, dropdowns) are only
+// needed on board screens, so load the library lazily with those routes and
+// expose it as a global for the card-detail modal.
+async function loadBootstrap(): Promise<void> {
+  if ((window as any).bootstrap) return;
+  // @ts-ignore - Bootstrap ships no bundled types for this entry point
+  const bootstrap = await import('bootstrap/dist/js/bootstrap.bundle.min.js');
+  (window as any).bootstrap = (bootstrap as any).default ?? bootstrap;
 }

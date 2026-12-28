@@ -21,7 +21,7 @@ export class SignalRService {
 
   startConnection(boardId: string): void {
     const token = this.authService.token();
-    if (!token) return;
+    if (!token || this.hubConnection) return;
 
     this.hubConnection = new signalR.HubConnectionBuilder()
       .withUrl('http://localhost:5000/hubs/board', {
@@ -33,7 +33,6 @@ export class SignalRService {
     this.hubConnection
       .start()
       .then(() => {
-        console.log('SignalR Connected');
         this.hubConnection?.invoke('JoinBoard', boardId);
       })
       .catch(err => console.error('Error while starting SignalR connection: ', err));
@@ -48,10 +47,12 @@ export class SignalRService {
   }
 
   stopConnection(boardId: string): void {
-    if (this.hubConnection) {
-      this.hubConnection.invoke('LeaveBoard', boardId).finally(() => {
-        this.hubConnection?.stop();
-      });
+    const connection = this.hubConnection;
+    this.hubConnection = undefined;
+    if (connection) {
+      connection.invoke('LeaveBoard', boardId)
+        .catch(() => undefined)
+        .finally(() => connection.stop());
     }
   }
 }

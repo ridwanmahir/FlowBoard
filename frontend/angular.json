@@ -56,6 +56,19 @@
             ],
             "styles": [
               "src/styles.scss"
+            ],
+            "stylePreprocessorOptions": {
+              "sass": {
+                "silenceDeprecations": [
+                  "import",
+                  "global-builtin",
+                  "color-functions",
+                  "if-function"
+                ]
+              }
+            },
+            "allowedCommonJsDependencies": [
+              "bootstrap"
             ]
           },
           "configurations": {
