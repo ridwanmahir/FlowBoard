@@ -34,6 +34,7 @@ namespace FlowBoard.Api.Data
 
             if (context.Users.Any())
             {
+                SeedWelcomeChat(context);
                 return; // Already seeded
             }
 
@@ -118,6 +119,46 @@ namespace FlowBoard.Api.Data
             };
 
             context.Cards.AddRange(card1, card2);
+            context.SaveChanges();
+
+            SeedWelcomeChat(context);
+        }
+
+        // A few friendly starter messages on the demo board so chat never
+        // opens empty. Runs once: only when the board has no messages yet.
+        private static void SeedWelcomeChat(FlowBoardDbContext context)
+        {
+            var demo = context.Users.FirstOrDefault(u => u.Email == "demo@gmail.com");
+            var sarah = context.Users.FirstOrDefault(u => u.Email == "sarah@gmail.com");
+            var board = context.Boards.FirstOrDefault(b => b.Title == "Product Roadmap & MVP");
+            if (demo == null || board == null) return;
+            if (context.BoardMessages.Any(m => m.BoardId == board.Id)) return;
+
+            var now = DateTime.UtcNow;
+            context.BoardMessages.Add(new BoardMessage
+            {
+                BoardId = board.Id,
+                UserId = demo.Id,
+                Text = "Welcome to the board chat! Use this space for quick team updates — card comments stay on the card, everything else goes here.",
+                CreatedAt = now.AddMinutes(-30)
+            });
+            if (sarah != null)
+            {
+                context.BoardMessages.Add(new BoardMessage
+                {
+                    BoardId = board.Id,
+                    UserId = sarah.Id,
+                    Text = "Hi everyone! I will post progress updates here as cards move. Check the Dashboard for live project progress.",
+                    CreatedAt = now.AddMinutes(-25)
+                });
+            }
+            context.BoardMessages.Add(new BoardMessage
+            {
+                BoardId = board.Id,
+                UserId = demo.Id,
+                Text = "Tip: press Enter to send, Shift+Enter for a new line. Viewers can read along but cannot post.",
+                CreatedAt = now.AddMinutes(-20)
+            });
             context.SaveChanges();
         }
     }

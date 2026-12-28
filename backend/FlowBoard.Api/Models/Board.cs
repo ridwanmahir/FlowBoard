@@ -17,6 +17,7 @@ namespace FlowBoard.Api.Models
         public ICollection<BoardList> Lists { get; set; } = new List<BoardList>();
         public ICollection<Label> Labels { get; set; } = new List<Label>();
         public ICollection<Activity> Activities { get; set; } = new List<Activity>();
+        public ICollection<BoardMessage> Messages { get; set; } = new List<BoardMessage>();
     }
 
     public enum BoardRole

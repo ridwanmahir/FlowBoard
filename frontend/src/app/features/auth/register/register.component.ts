@@ -8,6 +8,7 @@ import { AuthService } from '../../../core/services/auth.service';
   selector: 'app-register',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
+  styleUrl: '../auth.scss',
   template: `
     <main class="auth-shell">
       <section class="auth-card" aria-labelledby="register-title">

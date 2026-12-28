@@ -20,6 +20,7 @@ namespace FlowBoard.Api.Data
         public DbSet<Attachment> Attachments => Set<Attachment>();
         public DbSet<Activity> Activities => Set<Activity>();
         public DbSet<Notification> Notifications => Set<Notification>();
+        public DbSet<BoardMessage> BoardMessages => Set<BoardMessage>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -45,6 +46,21 @@ namespace FlowBoard.Api.Data
 
             modelBuilder.Entity<CardLabel>()
                 .HasKey(cl => new { cl.CardId, cl.LabelId });
+
+            modelBuilder.Entity<BoardMessage>()
+                .HasOne(m => m.Board)
+                .WithMany(b => b.Messages)
+                .HasForeignKey(m => m.BoardId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<BoardMessage>()
+                .HasOne(m => m.User)
+                .WithMany(u => u.BoardMessages)
+                .HasForeignKey(m => m.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<BoardMessage>()
+                .HasIndex(m => new { m.BoardId, m.CreatedAt });
 
             modelBuilder.Entity<Board>()
                 .HasOne(b => b.Owner)

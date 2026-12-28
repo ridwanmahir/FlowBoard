@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, ElementRef, OnInit, OnDestroy, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -6,13 +6,15 @@ import { DragDropModule, CdkDragDrop, transferArrayItem, moveItemInArray } from 
 import { BoardService } from '../../core/services/board.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SignalRService } from '../../core/services/signalr.service';
-import { Board, BoardList, Card, Comment, Activity } from '../../core/models/models';
+import { Board, BoardList, Card, Comment, Activity, BoardMessage } from '../../core/models/models';
+import { initials as initialsOf, relativeTime, dayLabel, clockTime } from '../../shared/format';
 import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-board-detail',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, DragDropModule],
+  styleUrl: './board-detail.component.scss',
   template: `
     <div *ngIf="loading" class="text-center py-5 mt-5" role="status" aria-label="Loading board">
       <div class="spinner-border text-primary"></div>
@@ -32,6 +34,7 @@ import { Subscription } from 'rxjs';
       <header class="board-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="d-flex align-items-center gap-3">
           <a routerLink="/boards" class="btn btn-sm btn-glass" aria-label="Back to My Boards">&larr; My Boards</a>
+          <a routerLink="/dashboard" class="btn btn-sm btn-ghost-light">Dashboard</a>
           <h1 class="h5 text-white fw-bold mb-0 text-truncate board-title" [title]="board.title">{{ board.title }}</h1>
           <span class="badge badge-glass">{{ board.lists.length }} {{ board.lists.length === 1 ? 'list' : 'lists' }}</span>
           <span *ngIf="!canEdit" class="badge bg-warning text-dark" title="You have view-only access to this board">View only</span>
@@ -39,13 +42,22 @@ import { Subscription } from 'rxjs';
         <div class="d-flex align-items-center gap-3">
           <!-- Members avatars -->
           <div class="d-flex align-items-center">
-            <span *ngFor="let m of board!.members" class="avatar me-1" role="img"
-                 [title]="m.fullName + ' — ' + roleName(m.role)" [attr.aria-label]="m.fullName + ', ' + roleName(m.role)">
-              <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" class="w-100 h-100 object-fit-cover" alt="{{m.fullName}}">
-              <span *ngIf="!m.avatarUrl" aria-hidden="true">{{ initials(m.fullName) }}</span>
+            <span *ngFor="let m of board!.members" class="avatar-wrap me-1">
+              <span class="avatar" role="img"
+                   [title]="m.fullName + ' — ' + roleName(m.role) + (isOnline(m.userId) ? ' · online now' : ' · offline')"
+                   [attr.aria-label]="m.fullName + ', ' + roleName(m.role) + (isOnline(m.userId) ? ', online now' : ', offline')">
+                <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" class="w-100 h-100 object-fit-cover" alt="{{m.fullName}}">
+                <span *ngIf="!m.avatarUrl" aria-hidden="true">{{ initials(m.fullName) }}</span>
+              </span>
+              <span class="presence-dot" [class.online]="isOnline(m.userId)" aria-hidden="true"></span>
             </span>
             <button *ngIf="canEdit" class="btn btn-sm btn-glass ms-2" data-bs-toggle="modal" data-bs-target="#inviteModal">+ Invite member</button>
           </div>
+          <button class="btn btn-sm btn-glass position-relative" data-bs-toggle="offcanvas" data-bs-target="#chatOffcanvas"
+                  (click)="openChat()" aria-label="Open board chat">
+            💬 Chat
+            <span *ngIf="unreadChat > 0" class="chat-unread-badge" [attr.aria-label]="unreadChat + ' unread messages'">{{ unreadChat > 99 ? '99+' : unreadChat }}</span>
+          </button>
           <button class="btn btn-sm btn-glass" data-bs-toggle="offcanvas" data-bs-target="#activityOffcanvas" (click)="loadActivities()">Activity log</button>
           <button class="btn btn-sm btn-ghost-light" (click)="logout()">Log out</button>
         </div>
@@ -168,28 +180,33 @@ import { Subscription } from 'rxjs';
                 <!-- Comments Section -->
                 <div class="mt-4">
                   <h3 class="h6 fw-bold">Comments</h3>
-                  <div class="mb-3">
-                    <label class="visually-hidden" for="new-comment">Write a comment</label>
-                    <textarea id="new-comment" class="form-control form-control-sm mb-2" [(ngModel)]="newCommentText" placeholder="Write a comment…" rows="2"></textarea>
-                    <button class="btn btn-sm btn-primary" (click)="addComment()" [disabled]="!newCommentText.trim() || busy">Post comment</button>
-                  </div>
-                  <div *ngIf="cardComments.length === 0" class="empty-note">No comments yet. Start the conversation above.</div>
-                  <div class="comment-list">
-                    <div *ngFor="let comment of cardComments" class="d-flex gap-2 mb-3 bg-light p-2 rounded">
-                      <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold flex-shrink-0"
-                           style="width: 28px; height: 28px; font-size: 11px; overflow: hidden;">
-                        <img *ngIf="comment.userAvatarUrl" [src]="comment.userAvatarUrl" class="w-100 h-100 object-fit-cover" alt="">
-                        <span *ngIf="!comment.userAvatarUrl" aria-hidden="true">{{ initials(comment.userFullName) }}</span>
-                      </div>
-                      <div>
-                        <div class="d-flex align-items-center gap-2">
-                          <span class="fw-semibold small text-dark">{{ comment.userFullName }}</span>
-                          <small class="text-muted" style="font-size: 10px;">{{ comment.createdAt | date:'short' }}</small>
+                  <div *ngIf="cardComments.length === 0" class="empty-note mb-3">No comments yet. Start the conversation below.</div>
+                  <div class="comment-list chat-scroll">
+                    <div *ngFor="let comment of cardComments" class="chat-row" [class.own]="isOwn(comment.userId)">
+                      <span class="avatar avatar-sm" aria-hidden="true">
+                        <img *ngIf="comment.userAvatarUrl" [src]="comment.userAvatarUrl" alt="">
+                        <span *ngIf="!comment.userAvatarUrl">{{ initials(comment.userFullName) }}</span>
+                      </span>
+                      <div class="chat-bubble-wrap">
+                        <div class="chat-meta">
+                          <strong>{{ isOwn(comment.userId) ? 'You' : comment.userFullName }}</strong>
+                          <span [title]="comment.createdAt | date:'medium'">{{ relativeTime(comment.createdAt) }}</span>
                         </div>
-                        <p class="small text-dark mb-0 mt-1">{{ comment.text }}</p>
+                        <div class="chat-bubble">{{ comment.text }}</div>
                       </div>
                     </div>
                   </div>
+                  <div *ngIf="canEdit" class="mt-3">
+                    <label class="visually-hidden" for="new-comment">Write a comment</label>
+                    <textarea id="new-comment" class="form-control form-control-sm mb-2" [(ngModel)]="newCommentText"
+                              placeholder="Write a comment… (Enter to post, Shift+Enter for a new line)" rows="2" maxlength="1000"
+                              (keydown)="onCommentKeydown($event)"></textarea>
+                    <div class="d-flex justify-content-between align-items-center">
+                      <small class="text-muted">{{ newCommentText.length }}/1000</small>
+                      <button class="btn btn-sm btn-primary" (click)="addComment()" [disabled]="!newCommentText.trim() || busy">Post comment</button>
+                    </div>
+                  </div>
+                  <p *ngIf="!canEdit" class="small text-muted mt-2 mb-0">You have view-only access, so you can read comments but not post.</p>
                 </div>
               </div>
 
@@ -263,6 +280,95 @@ import { Subscription } from 'rxjs';
       </div>
     </div>
 
+    <!-- Board Chat Offcanvas -->
+    <div class="offcanvas offcanvas-end chat-offcanvas" tabindex="-1" id="chatOffcanvas" aria-labelledby="chatTitle">
+      <div class="offcanvas-header chat-header">
+        <div>
+          <h2 class="offcanvas-title h5 fw-bold mb-0" id="chatTitle">Board chat</h2>
+          <small class="text-muted">{{ onlineCount }} of {{ board?.members?.length || 0 }} members online</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close board chat" (click)="chatOpen = false"></button>
+      </div>
+      <div class="chat-members" *ngIf="board" aria-label="Board members and presence">
+        <span *ngFor="let m of board.members" class="chat-member" [title]="m.fullName + ' — ' + roleName(m.role)">
+          <span class="avatar-wrap">
+            <span class="avatar avatar-sm" aria-hidden="true">
+              <img *ngIf="m.avatarUrl" [src]="m.avatarUrl" alt="">
+              <span *ngIf="!m.avatarUrl">{{ initials(m.fullName) }}</span>
+            </span>
+            <span class="presence-dot" [class.online]="isOnline(m.userId)" aria-hidden="true"></span>
+          </span>
+          <span class="small">{{ isOwn(m.userId) ? 'You' : m.fullName }}</span>
+        </span>
+      </div>
+      <div class="chat-body">
+        <div #chatScroll class="chat-messages" (scroll)="onChatScroll()" aria-live="polite" aria-label="Board chat messages">
+          <div *ngIf="chatLoading" class="text-center py-4" role="status">
+            <div class="spinner-border spinner-border-sm text-primary"></div>
+            <p class="text-muted small mt-2 mb-0">Loading messages…</p>
+          </div>
+          <div *ngIf="!chatLoading && chatMessages.length === 0 && !chatError" class="empty-note">
+            No messages yet. Say hello to your team below 👋
+          </div>
+          <div *ngIf="chatError" class="alert alert-danger py-2" role="alert">
+            {{ chatError }}
+            <button class="btn btn-sm btn-outline-danger ms-2" (click)="loadChat()">Retry</button>
+          </div>
+          <ng-container *ngFor="let message of chatMessages; let i = index">
+            <div *ngIf="showDayDivider(i)" class="chat-day-divider"><span>{{ dayLabel(message.createdAt) }}</span></div>
+            <div class="chat-row" [class.own]="isOwn(message.userId)">
+              <span class="avatar avatar-sm" aria-hidden="true">
+                <img *ngIf="message.userAvatarUrl" [src]="message.userAvatarUrl" alt="">
+                <span *ngIf="!message.userAvatarUrl">{{ initials(message.userFullName) }}</span>
+              </span>
+              <div class="chat-bubble-wrap">
+                <div class="chat-meta">
+                  <strong>{{ isOwn(message.userId) ? 'You' : message.userFullName }}</strong>
+                  <span [title]="message.createdAt | date:'medium'">{{ relativeTime(message.createdAt) }} · {{ clockTime(message.createdAt) }}</span>
+                </div>
+                <div class="chat-bubble">{{ message.text }}</div>
+              </div>
+            </div>
+          </ng-container>
+          <div *ngIf="failedMessage" class="chat-row own">
+            <div class="chat-bubble-wrap">
+              <div class="chat-bubble chat-bubble-failed">{{ failedMessage }}</div>
+              <div class="small text-danger mt-1">
+                Could not send.
+                <button class="btn btn-link btn-sm p-0 align-baseline" (click)="retryChat()">Retry</button>
+                ·
+                <button class="btn btn-link btn-sm p-0 align-baseline text-muted" (click)="failedMessage = ''">Discard</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button *ngIf="showScrollDown" type="button" class="chat-scroll-down" (click)="scrollChatToBottom(true)"
+                aria-label="Scroll to latest messages">↓ Latest</button>
+      </div>
+      <div class="chat-typing" aria-live="polite">
+        <span *ngIf="typingText">{{ typingText }}</span>
+      </div>
+      <div class="chat-composer">
+        <ng-container *ngIf="canEdit">
+          <label class="visually-hidden" for="chat-input">Message the board</label>
+          <textarea id="chat-input" class="form-control" rows="2" maxlength="1000"
+                    [(ngModel)]="chatDraft" (ngModelChange)="onChatDraftChange()"
+                    (keydown)="onChatKeydown($event)"
+                    placeholder="Message the board… (Enter to send, Shift+Enter for a new line)"></textarea>
+          <div class="d-flex justify-content-between align-items-center mt-2">
+            <small class="text-muted">{{ chatDraft.length }}/1000</small>
+            <button class="btn btn-primary btn-sm" (click)="sendChat()"
+                    [disabled]="!chatDraft.trim() || chatSending">
+              {{ chatSending ? 'Sending…' : 'Send' }}
+            </button>
+          </div>
+        </ng-container>
+        <p *ngIf="!canEdit" class="small text-muted mb-0">
+          You have view-only access: you can read the chat, but only Owners, Admins and Members can post.
+        </p>
+      </div>
+    </div>
+
     <!-- Activity Offcanvas -->
     <div class="offcanvas offcanvas-end" tabindex="-1" id="activityOffcanvas">
       <div class="offcanvas-header">
@@ -279,7 +385,7 @@ import { Subscription } from 'rxjs';
           <div>
             <span class="fw-semibold small text-dark">{{ act.userFullName }}</span>
             <p class="small text-muted mb-0">{{ act.details }}</p>
-            <small class="text-muted" style="font-size: 10px;">{{ act.createdAt | date:'short' }}</small>
+            <small class="text-muted" style="font-size: 10px;" [title]="act.createdAt | date:'medium'">{{ relativeTime(act.createdAt) }}</small>
           </div>
         </div>
       </div>
@@ -308,6 +414,23 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
   inviteRole = 2; // Member
 
   activities: Activity[] = [];
+
+  // Board chat
+  chatMessages: BoardMessage[] = [];
+  chatDraft = '';
+  chatLoading = false;
+  chatLoaded = false;
+  chatSending = false;
+  chatError = '';
+  chatOpen = false;
+  unreadChat = 0;
+  failedMessage = '';
+  showScrollDown = false;
+  onlineUserIds = new Set<string>();
+  private typingUsers = new Map<string, string>();
+  private typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private lastTypingSent = 0;
+  @ViewChild('chatScroll') private chatScroll?: ElementRef<HTMLDivElement>;
   connectedDropLists: string[] = [];
   private subs = new Subscription();
 
@@ -330,6 +453,43 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
       this.subs.add(this.signalRService.listUpdated$.subscribe(() => this.loadBoard()));
       this.subs.add(this.signalRService.listDeleted$.subscribe(() => this.loadBoard()));
       this.subs.add(this.signalRService.memberJoined$.subscribe(() => this.loadBoard()));
+      this.subs.add(this.signalRService.memberLeft$.subscribe(() => this.loadBoard()));
+      this.subs.add(this.signalRService.cardChanged$.subscribe(() => this.loadBoard()));
+      this.subs.add(this.signalRService.presenceUpdated$.subscribe(ids => {
+        this.onlineUserIds = new Set(ids);
+      }));
+      this.subs.add(this.signalRService.chatMessage$.subscribe(message => {
+        if (message.boardId !== this.boardId) return;
+        if (!this.chatMessages.some(m => m.id === message.id)) {
+          this.chatMessages = [...this.chatMessages, message];
+        }
+        this.typingUsers.delete(message.userId);
+        if (this.chatOpen) {
+          this.scrollChatToBottom();
+        } else if (!this.isOwn(message.userId)) {
+          this.unreadChat++;
+        }
+      }));
+      this.subs.add(this.signalRService.chatTyping$.subscribe(event => {
+        if (event.boardId !== this.boardId || this.isOwn(event.userId)) return;
+        if (event.isTyping) {
+          this.typingUsers.set(event.userId, event.userName);
+          const existing = this.typingTimers.get(event.userId);
+          if (existing) clearTimeout(existing);
+          this.typingTimers.set(event.userId, setTimeout(() => this.typingUsers.delete(event.userId), 3500));
+        } else {
+          this.typingUsers.delete(event.userId);
+        }
+      }));
+      this.subs.add(this.signalRService.commentAdded$.subscribe(comment => {
+        this.loadBoard();
+        if (this.selectedCard && comment.cardId === this.selectedCard.id
+            && !this.cardComments.some(c => c.id === comment.id)) {
+          this.cardComments = [...this.cardComments, comment];
+        }
+      }));
+      // Preload chat so the unread badge is accurate before first open.
+      this.loadChat();
     }
   }
 
@@ -350,8 +510,138 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     return ['Owner', 'Admin', 'Member', 'Viewer'][role] ?? 'Member';
   }
 
-  initials(name: string): string {
-    return (name || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('');
+  initials(name: string): string { return initialsOf(name); }
+  relativeTime(iso: string): string { return relativeTime(iso); }
+  dayLabel(iso: string): string { return dayLabel(iso); }
+  clockTime(iso: string): string { return clockTime(iso); }
+
+  isOwn(userId: string): boolean {
+    return this.authService.currentUser()?.id === userId;
+  }
+
+  isOnline(userId: string): boolean {
+    return this.isOwn(userId) || this.onlineUserIds.has(userId);
+  }
+
+  get onlineCount(): number {
+    return (this.board?.members ?? []).filter(m => this.isOnline(m.userId)).length;
+  }
+
+  get typingText(): string {
+    const names = [...this.typingUsers.values()];
+    if (names.length === 0) return '';
+    if (names.length === 1) return names[0] + ' is typing…';
+    if (names.length === 2) return names[0] + ' and ' + names[1] + ' are typing…';
+    return names.length + ' people are typing…';
+  }
+
+  showDayDivider(index: number): boolean {
+    if (index === 0) return true;
+    return dayLabel(this.chatMessages[index].createdAt)
+      !== dayLabel(this.chatMessages[index - 1].createdAt);
+  }
+
+  openChat(): void {
+    this.chatOpen = true;
+    this.unreadChat = 0;
+    if (!this.chatLoaded) this.loadChat();
+    setTimeout(() => {
+      this.scrollChatToBottom(true);
+      document.getElementById('chat-input')?.focus();
+    }, 350);
+    const panel = document.getElementById('chatOffcanvas');
+    panel?.addEventListener('hidden.bs.offcanvas', () => { this.chatOpen = false; }, { once: true });
+  }
+
+  loadChat(): void {
+    this.chatLoading = true;
+    this.chatError = '';
+    this.boardService.getBoardMessages(this.boardId).subscribe({
+      next: (messages) => {
+        this.chatMessages = messages;
+        this.chatLoading = false;
+        this.chatLoaded = true;
+        if (this.chatOpen) this.scrollChatToBottom(true);
+      },
+      error: (err) => {
+        this.chatLoading = false;
+        this.chatError = err.status === 403
+          ? 'You are not a member of this board, so its chat cannot be loaded.'
+          : 'Chat messages could not be loaded.';
+      }
+    });
+  }
+
+  onChatDraftChange(): void {
+    const now = Date.now();
+    if (this.chatDraft.trim() && now - this.lastTypingSent > 2000) {
+      this.lastTypingSent = now;
+      this.signalRService.sendTyping(this.boardId, true);
+    }
+  }
+
+  onChatKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      this.sendChat();
+    }
+  }
+
+  onCommentKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      this.addComment();
+    }
+  }
+
+  sendChat(): void {
+    const text = this.chatDraft.trim();
+    if (!text || this.chatSending) return;
+    this.chatSending = true;
+    this.boardService.postBoardMessage(this.boardId, text).subscribe({
+      next: (message) => {
+        this.chatSending = false;
+        this.chatDraft = '';
+        this.failedMessage = '';
+        this.signalRService.sendTyping(this.boardId, false);
+        if (!this.chatMessages.some(m => m.id === message.id)) {
+          this.chatMessages = [...this.chatMessages, message];
+        }
+        this.scrollChatToBottom(true);
+      },
+      error: () => {
+        this.chatSending = false;
+        this.failedMessage = text;
+        this.scrollChatToBottom(true);
+      }
+    });
+  }
+
+  retryChat(): void {
+    if (!this.failedMessage) return;
+    this.chatDraft = this.failedMessage;
+    this.failedMessage = '';
+    this.sendChat();
+  }
+
+  onChatScroll(): void {
+    const el = this.chatScroll?.nativeElement;
+    if (!el) return;
+    this.showScrollDown = el.scrollHeight - el.scrollTop - el.clientHeight > 160;
+  }
+
+  scrollChatToBottom(force = false): void {
+    setTimeout(() => {
+      const el = this.chatScroll?.nativeElement;
+      if (!el) return;
+      const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 220;
+      if (force || nearBottom) {
+        el.scrollTop = el.scrollHeight;
+        this.showScrollDown = false;
+      } else {
+        this.showScrollDown = true;
+      }
+    });
   }
 
   dueClass(dueDate: string): string {
@@ -574,6 +864,7 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
   }
 
   logout() {
+    this.signalRService.disconnect();
     this.authService.logout();
     this.router.navigate(['/login']);
   }

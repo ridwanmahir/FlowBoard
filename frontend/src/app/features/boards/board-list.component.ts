@@ -10,13 +10,16 @@ import { Board } from '../../core/models/models';
   selector: 'app-board-list',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
+  styleUrl: './board-list.component.scss',
   template: `
     <header class="app-header">
       <nav class="navbar px-3 px-md-4 py-2" aria-label="Main">
         <div class="container-fluid p-0">
           <a class="fb-logo" routerLink="/boards" aria-label="FlowBoard home"><span class="fb-logo-mark" aria-hidden="true"><i></i><i></i><i></i></span>FlowBoard</a>
-          <div class="d-flex align-items-center gap-3">
-            <span class="small d-none d-sm-inline">Signed in as <strong>{{ authService.currentUser()?.fullName }}</strong></span>
+          <div class="d-flex align-items-center gap-2">
+            <a routerLink="/dashboard" class="btn btn-ghost-light btn-sm">Dashboard</a>
+            <a routerLink="/boards" class="btn btn-glass btn-sm" aria-current="page">My Boards</a>
+            <span class="small d-none d-md-inline ms-2">Signed in as <strong>{{ authService.currentUser()?.fullName }}</strong></span>
             <button class="btn btn-ghost-light btn-sm" (click)="logout()">Log out</button>
           </div>
         </div>
@@ -29,9 +32,12 @@ import { Board } from '../../core/models/models';
           <h1 class="h3 fw-bold mb-1">My Boards</h1>
           <p class="text-muted mb-0">Pick a board to open it, or create a new one for your team.</p>
         </div>
-        <button class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#createBoardModal">
-          + Create new board
-        </button>
+        <div class="d-flex gap-2">
+          <a routerLink="/dashboard" class="btn btn-outline-primary fw-semibold">View live dashboard</a>
+          <button class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#createBoardModal">
+            + Create new board
+          </button>
+        </div>
       </div>
 
       <div *ngIf="errorMessage" class="alert alert-danger d-flex justify-content-between align-items-center" role="alert">

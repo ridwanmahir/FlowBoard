@@ -18,5 +18,6 @@ namespace FlowBoard.Api.Models
         public ICollection<Attachment> Attachments { get; set; } = new List<Attachment>();
         public ICollection<Activity> Activities { get; set; } = new List<Activity>();
         public ICollection<Notification> Notifications { get; set; } = new List<Notification>();
+        public ICollection<BoardMessage> BoardMessages { get; set; } = new List<BoardMessage>();
     }
 }

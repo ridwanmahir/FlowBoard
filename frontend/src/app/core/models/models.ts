@@ -84,3 +84,46 @@ export interface Activity {
   details: string;
   createdAt: string;
 }
+
+export interface BoardMessage {
+  id: string;
+  boardId: string;
+  userId: string;
+  userFullName: string;
+  userAvatarUrl?: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface BoardProgress {
+  id: string; title: string; backgroundColor: string; role: number;
+  memberCount: number; totalTasks: number; completedTasks: number;
+  overdueTasks: number; completionPercent: number;
+}
+
+export interface StatusCount { label: string; count: number; }
+
+export interface Workload {
+  userId: string; fullName: string; avatarUrl?: string;
+  openTasks: number; completedTasks: number; overdueTasks: number;
+}
+
+export interface UpcomingTask {
+  cardId: string; title: string; boardId: string; boardTitle: string;
+  listTitle: string; priority: number; dueDate: string; isOverdue: boolean;
+  assignees: string[];
+}
+
+export interface DashboardActivity {
+  id: string; boardId: string; boardTitle: string; userFullName: string;
+  userAvatarUrl?: string; action: string; details: string; createdAt: string;
+}
+
+export interface Dashboard {
+  generatedAt: string;
+  totalBoards: number; totalTasks: number; completedTasks: number;
+  openTasks: number; overdueTasks: number; dueSoonTasks: number;
+  completionPercent: number;
+  boards: BoardProgress[]; byStatus: StatusCount[]; byPriority: StatusCount[];
+  workload: Workload[]; upcoming: UpcomingTask[]; recentActivity: DashboardActivity[];
+}

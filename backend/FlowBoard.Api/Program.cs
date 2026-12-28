@@ -101,6 +101,19 @@ using (var scope = app.Services.CreateScope())
     try
     {
         db.Database.EnsureCreated();
+        // EnsureCreated never alters an existing database, so create tables
+        // added after first launch explicitly (idempotent).
+        db.Database.ExecuteSqlRaw(@"
+            CREATE TABLE IF NOT EXISTS ""BoardMessages"" (
+                ""Id"" uuid NOT NULL PRIMARY KEY,
+                ""BoardId"" uuid NOT NULL REFERENCES ""Boards"" (""Id"") ON DELETE CASCADE,
+                ""UserId"" uuid NOT NULL REFERENCES ""Users"" (""Id"") ON DELETE CASCADE,
+                ""Text"" text NOT NULL,
+                ""CreatedAt"" timestamp with time zone NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ""IX_BoardMessages_BoardId_CreatedAt""
+                ON ""BoardMessages"" (""BoardId"", ""CreatedAt"");
+        ");
         DbSeeder.SeedData(db);
     }
     catch (Exception ex)

@@ -37,6 +37,12 @@ namespace FlowBoard.Api.Services
         Task<CommentDto?> AddCommentAsync(Guid cardId, CreateCommentDto dto, Guid userId);
 
         Task<List<ActivityDto>> GetActivitiesAsync(Guid boardId, Guid userId);
+
+        Task<DashboardDto> GetDashboardAsync(Guid userId);
+        Task<List<BoardMessageDto>?> GetBoardMessagesAsync(Guid boardId, Guid userId);
+        Task<BoardMessageDto?> AddBoardMessageAsync(Guid boardId, CreateBoardMessageDto dto, Guid userId);
+        Task<List<Guid>> GetBoardMemberIdsAsync(Guid boardId);
+        Task<Guid?> GetCardBoardIdAsync(Guid cardId);
     }
 
     public class BoardService : IBoardService
@@ -426,7 +432,7 @@ namespace FlowBoard.Api.Services
             if (card == null) return null;
 
             var role = await GetUserRoleAsync(card.List.BoardId, userId);
-            if (role == null) return null;
+            if (role == null || role == BoardRole.Viewer) return null;
 
             var comment = new Comment
             {
@@ -474,6 +480,232 @@ namespace FlowBoard.Api.Services
                     CreatedAt = a.CreatedAt
                 })
                 .ToListAsync();
+        }
+
+
+        public async Task<List<Guid>> GetBoardMemberIdsAsync(Guid boardId)
+        {
+            return await _context.BoardMembers
+                .Where(bm => bm.BoardId == boardId)
+                .Select(bm => bm.UserId)
+                .ToListAsync();
+        }
+
+        public async Task<Guid?> GetCardBoardIdAsync(Guid cardId)
+        {
+            var card = await _context.Cards.Include(c => c.List)
+                .FirstOrDefaultAsync(c => c.Id == cardId);
+            return card?.List.BoardId;
+        }
+
+        public async Task<List<BoardMessageDto>?> GetBoardMessagesAsync(Guid boardId, Guid userId)
+        {
+            var role = await GetUserRoleAsync(boardId, userId);
+            if (role == null) return null;
+
+            return await _context.BoardMessages
+                .Include(m => m.User)
+                .Where(m => m.BoardId == boardId)
+                .OrderBy(m => m.CreatedAt)
+                .Take(200)
+                .Select(m => new BoardMessageDto
+                {
+                    Id = m.Id,
+                    BoardId = m.BoardId,
+                    UserId = m.UserId,
+                    UserFullName = m.User.FullName,
+                    UserAvatarUrl = m.User.AvatarUrl,
+                    Text = m.Text,
+                    CreatedAt = m.CreatedAt
+                })
+                .ToListAsync();
+        }
+
+        public async Task<BoardMessageDto?> AddBoardMessageAsync(Guid boardId, CreateBoardMessageDto dto, Guid userId)
+        {
+            var role = await GetUserRoleAsync(boardId, userId);
+            // Viewers are read-only everywhere in FlowBoard, including chat.
+            if (role == null || role == BoardRole.Viewer) return null;
+
+            var text = dto.Text.Trim();
+            if (text.Length == 0 || text.Length > 1000) return null;
+
+            var message = new BoardMessage
+            {
+                BoardId = boardId,
+                UserId = userId,
+                Text = text
+            };
+            _context.BoardMessages.Add(message);
+            await _context.SaveChangesAsync();
+
+            var user = await _context.Users.FindAsync(userId);
+            return new BoardMessageDto
+            {
+                Id = message.Id,
+                BoardId = message.BoardId,
+                UserId = message.UserId,
+                UserFullName = user?.FullName ?? string.Empty,
+                UserAvatarUrl = user?.AvatarUrl,
+                Text = message.Text,
+                CreatedAt = message.CreatedAt
+            };
+        }
+
+        // A task counts as completed when it sits in a Done-like list
+        // (title contains done / complete / finished). The dashboard UI
+        // states this definition so the numbers are never ambiguous.
+        private static bool IsDoneList(string title)
+        {
+            var t = title.Trim().ToLowerInvariant();
+            return t.Contains("done") || t.Contains("complete") || t.Contains("finished");
+        }
+
+        public async Task<DashboardDto> GetDashboardAsync(Guid userId)
+        {
+            var now = DateTime.UtcNow;
+            var soon = now.AddDays(7);
+
+            // One scoped query: only boards the user is a member of.
+            var boards = await _context.Boards
+                .AsNoTracking()
+                .Include(b => b.Members).ThenInclude(m => m.User)
+                .Include(b => b.Lists).ThenInclude(l => l.Cards).ThenInclude(c => c.Assignees).ThenInclude(ca => ca.User)
+                .Where(b => b.Members.Any(m => m.UserId == userId))
+                .OrderByDescending(b => b.CreatedAt)
+                .ToListAsync();
+
+            var boardIds = boards.Select(b => b.Id).ToList();
+            var activities = await _context.Activities
+                .AsNoTracking()
+                .Include(a => a.User)
+                .Include(a => a.Board)
+                .Where(a => boardIds.Contains(a.BoardId))
+                .OrderByDescending(a => a.CreatedAt)
+                .Take(12)
+                .ToListAsync();
+
+            var dto = new DashboardDto { TotalBoards = boards.Count };
+            var statusCounts = new Dictionary<string, int>();
+            var priorityCounts = new Dictionary<string, int>
+            {
+                ["Low"] = 0, ["Medium"] = 0, ["High"] = 0, ["Urgent"] = 0
+            };
+            var workload = new Dictionary<Guid, WorkloadDto>();
+            var upcoming = new List<UpcomingTaskDto>();
+
+            foreach (var board in boards)
+            {
+                var role = board.Members.First(m => m.UserId == userId).Role;
+                var progress = new BoardProgressDto
+                {
+                    Id = board.Id,
+                    Title = board.Title,
+                    BackgroundColor = board.BackgroundColor,
+                    Role = role,
+                    MemberCount = board.Members.Count
+                };
+
+                foreach (var list in board.Lists.OrderBy(l => l.Position))
+                {
+                    var done = IsDoneList(list.Title);
+                    statusCounts[list.Title] = statusCounts.GetValueOrDefault(list.Title) + list.Cards.Count;
+
+                    foreach (var card in list.Cards)
+                    {
+                        progress.TotalTasks++;
+                        dto.TotalTasks++;
+                        priorityCounts[card.Priority.ToString()]++;
+
+                        var overdue = !done && card.DueDate.HasValue && card.DueDate.Value < now;
+                        if (done)
+                        {
+                            progress.CompletedTasks++;
+                            dto.CompletedTasks++;
+                        }
+                        else if (overdue)
+                        {
+                            progress.OverdueTasks++;
+                            dto.OverdueTasks++;
+                        }
+                        else if (card.DueDate.HasValue && card.DueDate.Value <= soon)
+                        {
+                            dto.DueSoonTasks++;
+                        }
+
+                        if (!done && card.DueDate.HasValue)
+                        {
+                            upcoming.Add(new UpcomingTaskDto
+                            {
+                                CardId = card.Id,
+                                Title = card.Title,
+                                BoardId = board.Id,
+                                BoardTitle = board.Title,
+                                ListTitle = list.Title,
+                                Priority = card.Priority,
+                                DueDate = card.DueDate.Value,
+                                IsOverdue = overdue,
+                                Assignees = card.Assignees.Select(a => a.User.FullName).ToList()
+                            });
+                        }
+
+                        foreach (var assignee in card.Assignees)
+                        {
+                            if (!workload.TryGetValue(assignee.UserId, out var entry))
+                            {
+                                entry = new WorkloadDto
+                                {
+                                    UserId = assignee.UserId,
+                                    FullName = assignee.User.FullName,
+                                    AvatarUrl = assignee.User.AvatarUrl
+                                };
+                                workload[assignee.UserId] = entry;
+                            }
+                            if (done) entry.CompletedTasks++;
+                            else
+                            {
+                                entry.OpenTasks++;
+                                if (overdue) entry.OverdueTasks++;
+                            }
+                        }
+                    }
+                }
+
+                progress.CompletionPercent = progress.TotalTasks == 0
+                    ? 0
+                    : (int)Math.Round(100.0 * progress.CompletedTasks / progress.TotalTasks);
+                dto.Boards.Add(progress);
+            }
+
+            dto.OpenTasks = dto.TotalTasks - dto.CompletedTasks;
+            dto.CompletionPercent = dto.TotalTasks == 0
+                ? 0
+                : (int)Math.Round(100.0 * dto.CompletedTasks / dto.TotalTasks);
+            dto.ByStatus = statusCounts
+                .Select(kv => new StatusCountDto { Label = kv.Key, Count = kv.Value })
+                .OrderByDescending(x => x.Count)
+                .ToList();
+            dto.ByPriority = new[] { "Urgent", "High", "Medium", "Low" }
+                .Select(label => new StatusCountDto { Label = label, Count = priorityCounts[label] })
+                .ToList();
+            dto.Workload = workload.Values
+                .OrderByDescending(w => w.OpenTasks)
+                .ThenByDescending(w => w.CompletedTasks)
+                .ToList();
+            dto.Upcoming = upcoming.OrderBy(u => u.DueDate).Take(8).ToList();
+            dto.RecentActivity = activities.Select(a => new DashboardActivityDto
+            {
+                Id = a.Id,
+                BoardId = a.BoardId,
+                BoardTitle = a.Board.Title,
+                UserFullName = a.User.FullName,
+                UserAvatarUrl = a.User.AvatarUrl,
+                Action = a.Action,
+                Details = a.Details,
+                CreatedAt = a.CreatedAt
+            }).ToList();
+
+            return dto;
         }
 
         private void LogActivity(Guid boardId, Guid userId, string action, string details)

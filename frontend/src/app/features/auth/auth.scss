@@ -1,0 +1,13 @@
+.auth-shell {
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem;
+  background:
+    radial-gradient(900px 500px at 15% -10%, rgba(79, 70, 229, .35), transparent 60%),
+    radial-gradient(800px 500px at 110% 110%, rgba(8, 145, 178, .30), transparent 60%),
+    linear-gradient(150deg, #1e1b4b 0%, #312e81 45%, #164e63 100%);
+}
+.auth-card {
+  width: 100%; max-width: 430px; background: var(--fb-surface);
+  border-radius: 20px; box-shadow: 0 24px 60px rgba(2, 6, 23, .45); padding: 2.25rem 2rem;
+}
+.auth-card .fb-logo { color: var(--fb-ink); font-size: 1.6rem; }
+.demo-box { background: #eef2ff; border: 1px dashed #a5b4fc; border-radius: 12px; padding: .9rem 1rem; text-align: center; }

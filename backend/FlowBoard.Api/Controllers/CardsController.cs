@@ -47,10 +47,9 @@ namespace FlowBoard.Api.Controllers
             var card = await _boardService.CreateCardAsync(dto, userId);
             if (card == null) return Forbid();
 
-            // We need boardId for SignalR group
-            // Let's get the card's boardId via list
-            var fullCard = await _boardService.GetCardByIdAsync(card.Id, userId);
-            // broadcast
+            var boardId = await _boardService.GetCardBoardIdAsync(card.Id);
+            if (boardId.HasValue)
+                await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId.Value, "CardCreated", card);
             return Ok(card);
         }
 
@@ -63,6 +62,9 @@ namespace FlowBoard.Api.Controllers
             if (!success) return Forbid();
 
             var card = await _boardService.GetCardByIdAsync(id, userId);
+            var boardId = await _boardService.GetCardBoardIdAsync(id);
+            if (boardId.HasValue)
+                await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId.Value, "CardUpdated", card);
             return Ok(card);
         }
 
@@ -70,9 +72,12 @@ namespace FlowBoard.Api.Controllers
         public async Task<IActionResult> DeleteCard(Guid id)
         {
             var userId = GetUserId();
+            var boardId = await _boardService.GetCardBoardIdAsync(id);
             var success = await _boardService.DeleteCardAsync(id, userId);
             if (!success) return Forbid();
 
+            if (boardId.HasValue)
+                await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId.Value, "CardDeleted", id);
             return NoContent();
         }
 
@@ -85,6 +90,9 @@ namespace FlowBoard.Api.Controllers
             if (!success) return Forbid();
 
             var card = await _boardService.GetCardByIdAsync(id, userId);
+            var boardId = await _boardService.GetCardBoardIdAsync(id);
+            if (boardId.HasValue)
+                await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId.Value, "CardUpdated", card);
             return Ok(card);
         }
 
@@ -96,6 +104,9 @@ namespace FlowBoard.Api.Controllers
             if (!success) return Forbid();
 
             var card = await _boardService.GetCardByIdAsync(id, userId);
+            var boardId = await _boardService.GetCardBoardIdAsync(id);
+            if (boardId.HasValue)
+                await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId.Value, "CardUpdated", card);
             return Ok(card);
         }
 
@@ -107,6 +118,9 @@ namespace FlowBoard.Api.Controllers
             if (!success) return Forbid();
 
             var card = await _boardService.GetCardByIdAsync(id, userId);
+            var boardId = await _boardService.GetCardBoardIdAsync(id);
+            if (boardId.HasValue)
+                await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId.Value, "CardUpdated", card);
             return Ok(card);
         }
 
@@ -126,6 +140,9 @@ namespace FlowBoard.Api.Controllers
             var comment = await _boardService.AddCommentAsync(id, dto, userId);
             if (comment == null) return Forbid();
 
+            var boardId = await _boardService.GetCardBoardIdAsync(id);
+            if (boardId.HasValue)
+                await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId.Value, "CommentAdded", comment);
             return Ok(comment);
         }
     }

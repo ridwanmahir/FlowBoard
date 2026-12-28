@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { Board, BoardList, Card, Comment, Activity, Label } from '../models/models';
+import { Board, BoardList, Card, Comment, Activity, BoardMessage, Dashboard } from '../models/models';
 
 @Injectable({
   providedIn: 'root'
@@ -89,5 +89,17 @@ export class BoardService {
 
   addComment(cardId: string, text: string): Observable<Comment> {
     return this.http.post<Comment>(`${this.apiUrl}/cards/${cardId}/comments`, { text });
+  }
+
+  getDashboard(): Observable<Dashboard> {
+    return this.http.get<Dashboard>(`${this.apiUrl}/dashboard`);
+  }
+
+  getBoardMessages(boardId: string): Observable<BoardMessage[]> {
+    return this.http.get<BoardMessage[]>(`${this.apiUrl}/boards/${boardId}/messages`);
+  }
+
+  postBoardMessage(boardId: string, text: string): Observable<BoardMessage> {
+    return this.http.post<BoardMessage>(`${this.apiUrl}/boards/${boardId}/messages`, { text });
   }
 }

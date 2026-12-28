@@ -53,6 +53,7 @@ namespace FlowBoard.Api.Controllers
             if (!ModelState.IsValid) return BadRequest(ModelState);
             var userId = GetUserId();
             var board = await _boardService.CreateBoardAsync(dto, userId);
+            await HubNotify.DashboardChangedAsync(_hubContext, new[] { userId });
             return CreatedAtAction(nameof(GetBoard), new { id = board.Id }, board);
         }
 
@@ -64,7 +65,7 @@ namespace FlowBoard.Api.Controllers
             var success = await _boardService.UpdateBoardAsync(id, dto, userId);
             if (!success) return Forbid();
 
-            await _hubContext.Clients.Group($"board-{id}").SendAsync("BoardUpdated");
+            await HubNotify.BoardChangedAsync(_hubContext, _boardService, id, "BoardUpdated");
             return NoContent();
         }
 
@@ -72,10 +73,12 @@ namespace FlowBoard.Api.Controllers
         public async Task<IActionResult> DeleteBoard(Guid id)
         {
             var userId = GetUserId();
+            var memberIds = await _boardService.GetBoardMemberIdsAsync(id);
             var success = await _boardService.DeleteBoardAsync(id, userId);
             if (!success) return Forbid();
 
             await _hubContext.Clients.Group($"board-{id}").SendAsync("BoardDeleted");
+            await HubNotify.DashboardChangedAsync(_hubContext, memberIds);
             return NoContent();
         }
 
@@ -88,7 +91,7 @@ namespace FlowBoard.Api.Controllers
             if (!success) return BadRequest(new { message = "Could not add member. User may not exist or insufficient permissions." });
 
             var updatedBoard = await _boardService.GetBoardByIdAsync(id, userId);
-            await _hubContext.Clients.Group($"board-{id}").SendAsync("MemberJoined", updatedBoard);
+            await HubNotify.BoardChangedAsync(_hubContext, _boardService, id, "MemberJoined", updatedBoard);
             return Ok(updatedBoard);
         }
 
@@ -100,8 +103,30 @@ namespace FlowBoard.Api.Controllers
             if (!success) return Forbid();
 
             var updatedBoard = await _boardService.GetBoardByIdAsync(id, userId);
-            await _hubContext.Clients.Group($"board-{id}").SendAsync("MemberLeft", targetUserId);
+            await HubNotify.BoardChangedAsync(_hubContext, _boardService, id, "MemberLeft", targetUserId);
+            await HubNotify.DashboardChangedAsync(_hubContext, new[] { targetUserId });
             return Ok(updatedBoard);
+        }
+
+        [HttpGet("{id}/messages")]
+        public async Task<IActionResult> GetMessages(Guid id)
+        {
+            var userId = GetUserId();
+            var messages = await _boardService.GetBoardMessagesAsync(id, userId);
+            if (messages == null) return Forbid();
+            return Ok(messages);
+        }
+
+        [HttpPost("{id}/messages")]
+        public async Task<IActionResult> PostMessage(Guid id, [FromBody] CreateBoardMessageDto dto)
+        {
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            var userId = GetUserId();
+            var message = await _boardService.AddBoardMessageAsync(id, dto, userId);
+            if (message == null) return Forbid();
+
+            await _hubContext.Clients.Group($"board-{id}").SendAsync("ChatMessage", message);
+            return Ok(message);
         }
 
         [HttpGet("{id}/activities")]

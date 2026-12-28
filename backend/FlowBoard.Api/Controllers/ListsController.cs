@@ -38,7 +38,7 @@ namespace FlowBoard.Api.Controllers
             var list = await _boardService.CreateListAsync(boardId, dto, userId);
             if (list == null) return Forbid();
 
-            await _hubContext.Clients.Group($"board-{boardId}").SendAsync("ListCreated", list);
+            await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId, "ListCreated", list);
             return Ok(list);
         }
 
@@ -50,7 +50,7 @@ namespace FlowBoard.Api.Controllers
             var success = await _boardService.UpdateListAsync(listId, dto, userId);
             if (!success) return Forbid();
 
-            await _hubContext.Clients.Group($"board-{boardId}").SendAsync("ListUpdated", listId, dto);
+            await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId, "ListUpdated", new { id = listId, dto });
             return NoContent();
         }
 
@@ -61,7 +61,7 @@ namespace FlowBoard.Api.Controllers
             var success = await _boardService.DeleteListAsync(listId, userId);
             if (!success) return Forbid();
 
-            await _hubContext.Clients.Group($"board-{boardId}").SendAsync("ListDeleted", listId);
+            await HubNotify.BoardChangedAsync(_hubContext, _boardService, boardId, "ListDeleted", listId);
             return NoContent();
         }
     }

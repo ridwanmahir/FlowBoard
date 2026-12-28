@@ -71,6 +71,18 @@ namespace FlowBoard.Api.Models
         public User User { get; set; } = null!;
     }
 
+    public class BoardMessage
+    {
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public Guid BoardId { get; set; }
+        public Guid UserId { get; set; }
+        public string Text { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        public Board Board { get; set; } = null!;
+        public User User { get; set; } = null!;
+    }
+
     public class Notification
     {
         public Guid Id { get; set; } = Guid.NewGuid();
