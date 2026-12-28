@@ -1,5 +1,5 @@
-.board-shell { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-.board-header {
+.board-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.board-header { flex-wrap: wrap;
   position: sticky; top: 0; z-index: 20; flex: none;
   background:rgba(2,6,23,.35);
   backdrop-filter: blur(8px); padding: .65rem 1rem;
@@ -38,7 +38,6 @@
   padding: .9rem; box-shadow: 0 10px 26px rgba(2,6,23,.22);
 }
 
-/* Chat (board chat + card comments) */
 .chat-unread-badge {
   position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px;
   padding: 0 5px; border-radius: 999px; background: #dc2626; color: #fff;
@@ -79,12 +78,7 @@
   border-radius: 16px 4px 16px 16px;
 }
 .chat-bubble-failed { background: #fee2e2 !important; color: #7f1d1d !important; }
-.chat-scroll { max-height: 340px; overflow-y: auto; padding-right: .25rem; scrollbar-width: thin; }
-.chat-scroll-down {
-  position: absolute; right: 1rem; bottom: .8rem; z-index: 2;
-  border: 0; border-radius: 999px; padding: .45rem .9rem; font-weight: 800; font-size: .8rem;
-  background: var(--fb-brand); color: #fff; 
-}
 .chat-typing { min-height: 1.5rem; padding: .25rem 1rem 0; color: var(--fb-muted); font-size: .82rem; font-style: italic; }
 .chat-composer { border-top: 1px solid #e6ebf2; padding: .8rem 1rem 1rem; background: #fff; }
 .chat-composer textarea { resize: none; }
+

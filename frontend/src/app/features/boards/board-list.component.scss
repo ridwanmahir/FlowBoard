@@ -9,3 +9,6 @@
   padding: 0; cursor: pointer; box-shadow: inset 0 0 0 2px rgba(255,255,255,.55);
 }
 .color-swatch[aria-pressed="true"] { border-color: #17233b; transform: scale(1.08); }
+
+.board-tile .h5 { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.board-tile .small { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

@@ -1,0 +1,11 @@
+.git/
+**/bin/
+**/obj/
+frontend/node_modules/
+frontend/dist/
+**/appsettings.json
+**/appsettings.*.json
+!**/appsettings.example.json
+.env
+.env.*
+*.log

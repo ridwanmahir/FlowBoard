@@ -2,20 +2,58 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.HttpOverrides;
 using FlowBoard.Api.Data;
 using FlowBoard.Api.Services;
 using FlowBoard.Api.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Hosts such as Render/Railway/Fly inject PORT; honour it when present.
+// Local development has no PORT set, so launchSettings (localhost:5000)
+// keeps working exactly as before.
+var port = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(port))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+}
+
 // Add services to the container.
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Database
+// Database. Connection string resolution order:
+//   1. ConnectionStrings:DefaultConnection (appsettings /
+//      ConnectionStrings__DefaultConnection env var)
+//   2. DATABASE_URL in postgres:// URI form (Neon/Render/Railway style),
+//      converted to Npgsql keyword form here.
+static string? ResolveConnectionString(IConfiguration config)
+{
+    var configured = config.GetConnectionString("DefaultConnection");
+    if (!string.IsNullOrWhiteSpace(configured)) return configured;
+
+    var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+    if (string.IsNullOrWhiteSpace(databaseUrl)) return null;
+    if (!Uri.TryCreate(databaseUrl, UriKind.Absolute, out var uri)) return databaseUrl;
+
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var username = Uri.UnescapeDataString(userInfo[0]);
+    var password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : "";
+    var database = uri.AbsolutePath.TrimStart('/');
+    var sslMode = uri.Host is "localhost" or "127.0.0.1" ? "Prefer" : "Require";
+    return $"Host={uri.Host};Port={(uri.Port > 0 ? uri.Port : 5432)};Database={database};" +
+           $"Username={username};Password={password};SSL Mode={sslMode};Trust Server Certificate=true";
+}
+
+var connectionString = ResolveConnectionString(builder.Configuration)
+    ?? throw new InvalidOperationException(
+        "No database connection configured. Set ConnectionStrings:DefaultConnection " +
+        "(appsettings.json locally, ConnectionStrings__DefaultConnection on a host) " +
+        "or DATABASE_URL. See README 'Deployment'.");
 builder.Services.AddDbContext<FlowBoardDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(connectionString, npgsql =>
+        npgsql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(10), errorCodesToAdd: null)));
 
 // Auth Service
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -23,7 +61,14 @@ builder.Services.AddScoped<IBoardService, BoardService>();
 
 // JWT Authentication
 var jwtSettings = builder.Configuration.GetSection("Jwt");
-var secretKey = jwtSettings["Secret"] ?? throw new InvalidOperationException("Jwt:Secret is not configured. Set it in appsettings.json (see README).");
+var secretKey = jwtSettings["Secret"]
+    ?? throw new InvalidOperationException(
+        "Jwt:Secret is not configured. Set it in appsettings.json locally or via the Jwt__Secret environment variable on a host (see README).");
+if (Encoding.UTF8.GetByteCount(secretKey) < 32)
+{
+    throw new InvalidOperationException(
+        "Jwt:Secret is too short: HMAC-SHA256 needs at least 32 characters. Use a long random value.");
+}
 var key = Encoding.UTF8.GetBytes(secretKey);
 
 builder.Services.AddAuthentication(options =>
@@ -63,12 +108,37 @@ builder.Services.AddAuthentication(options =>
 // SignalR
 builder.Services.AddSignalR();
 
-// CORS for Angular frontend
+// CORS for the Angular frontend. Allowed origins come from configuration
+// so the deployed Vercel origin (and its preview deployments) can be added
+// without a code change:
+//   appsettings:  "Cors": { "AllowedOrigins": ["https://your-app.vercel.app"] }
+//   environment:  CORS_ALLOWED_ORIGINS="https://your-app.vercel.app,https://*.vercel.app"
+// An entry like "https://*.vercel.app" matches any subdomain (preview URLs).
+// Local dev origins are always allowed.
+var corsOrigins = new List<string> { "http://localhost:4200", "http://localhost:4201" };
+corsOrigins.AddRange(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>());
+var corsEnv = Environment.GetEnvironmentVariable("CORS_ALLOWED_ORIGINS");
+if (!string.IsNullOrWhiteSpace(corsEnv))
+{
+    corsOrigins.AddRange(corsEnv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+}
+var exactOrigins = corsOrigins.Where(o => !o.Contains("*")).ToHashSet(StringComparer.OrdinalIgnoreCase);
+var wildcardSuffixes = corsOrigins
+    .Where(o => o.Contains("*."))
+    .Select(o => o[(o.IndexOf("*.", StringComparison.Ordinal) + 1)..]) // ".vercel.app"
+    .ToList();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("CorsPolicy", policy =>
     {
-        policy.WithOrigins("http://localhost:4200", "http://localhost:4201")
+        policy.SetIsOriginAllowed(origin =>
+              {
+                  if (exactOrigins.Contains(origin)) return true;
+                  if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
+                  return wildcardSuffixes.Any(suffix =>
+                      uri.Host.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+              })
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -84,6 +154,14 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+// Behind a TLS-terminating proxy (Render/Railway/Fly/Vercel rewrites) the
+// original scheme/host arrive in X-Forwarded-* headers; honour them so
+// HTTPS redirection and SignalR wss:// upgrades behave correctly.
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
+
 app.UseHttpsRedirection();
 
 app.UseCors("CorsPolicy");
@@ -93,6 +171,16 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapHub<BoardHub>("/hubs/board");
+
+// Health probe for the hosting platform / uptime checks. Reports database
+// reachability too, since startup seeding failures are only logged.
+app.MapGet("/health", async (FlowBoardDbContext db) =>
+{
+    var databaseOk = await db.Database.CanConnectAsync();
+    var payload = new { status = databaseOk ? "ok" : "degraded", database = databaseOk, utc = DateTime.UtcNow };
+    return databaseOk ? Results.Ok(payload) : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
+});
+app.MapGet("/", () => Results.Ok(new { name = "FlowBoard API", health = "/health", hub = "/hubs/board" }));
 
 // Ensure database migration and seeding
 using (var scope = app.Services.CreateScope())

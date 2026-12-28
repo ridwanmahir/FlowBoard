@@ -121,7 +121,7 @@ a { color: var(--fb-brand); }
   text-align: center; padding: 1rem .75rem; font-size: .85rem; background: #fff;
 }
 .fb-toast {
-  position: fixed; right: 1rem; bottom: 1rem; z-index: 1080; max-width: min(92vw, 380px);
+  position: fixed; left: 1rem; bottom: 1rem; z-index: 1090; max-width: min(calc(100vw - 2rem), 380px);
   border-radius: 14px; box-shadow: var(--fb-shadow); padding: .85rem 1rem;
   font-weight: 600; display: flex; gap: .6rem; align-items: flex-start;
 }
@@ -132,7 +132,48 @@ a { color: var(--fb-brand); }
 }
 
 /* App frame: footer sits below every page, board canvas flexes. */
-app-root { display: flex; flex-direction: column; min-height: 100vh; }
+app-root { display: flex; flex-direction: column; min-height: 100dvh; }
+app-dashboard, app-board-list, app-info, app-not-found { flex: 1; display: flex; flex-direction: column; }
+app-dashboard main, app-board-list main, app-info main { flex: 1; width: 100%; }
 app-board-detail { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 app-login, app-register { flex: 1; display: flex; }
 .auth-shell { flex: 1; width: 100%; min-height: 0; }
+
+/* --- UI audit 2026-12-28: overlap / overflow guards --- */
+body { overflow-x: clip; }
+img { max-width: 100%; }
+/* Long names/emails/titles must wrap or truncate, never push layout sideways */
+.chat-meta, .dash-list li, .board-progress, .info-section { overflow-wrap: anywhere; }
+.navbar .container-fluid { flex-wrap: wrap; row-gap: .5rem; }
+.signed-in-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; display: inline-block; }
+.modal-dialog { margin: 1rem auto; }
+@media (max-width: 575.98px) {
+  .modal-dialog { margin: .5rem; }
+  .fb-toast { left: .5rem; right: .5rem; bottom: .5rem; max-width: none; }
+  .signed-in-name { max-width: 110px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+.board-header-left { min-width: 0; }
+.board-title { max-width: min(420px, 60vw); }
+.avatar-more { background: #334155; font-size: .7rem; }
+.chip-label { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+.card-item .fw-semibold { overflow-wrap: anywhere; }
+.dropdown-menu { max-width: min(320px, 90vw); }
+.dropdown-item { white-space: normal; overflow-wrap: anywhere; }
+.activity-offcanvas { width: min(420px, 100vw) !important; }
+.chat-members { max-height: 132px; overflow-y: auto; }
+.chat-member .small { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .board-title { max-width: 52vw; }
+  .board-canvas { padding: .8rem; gap: .8rem; }
+}
+
+.chat-scroll { max-height: 340px; overflow-y: auto; padding-right: .25rem; scrollbar-width: thin; }
+.chat-scroll-down {
+  position: absolute; right: 1rem; bottom: .8rem; z-index: 2;
+  border: 0; border-radius: 999px; padding: .45rem .9rem; font-weight: 800; font-size: .8rem;
+  background: var(--fb-brand); color: #fff; 
+}

@@ -1,57 +1,161 @@
 # FlowBoard — Team Task Manager with SignalR
 
-FlowBoard is a Trello-style portfolio project built with **ASP.NET Core 11 Web API** (requires the .NET 11 SDK), **Entity Framework Core**, **PostgreSQL**, **JWT Authentication**, **SignalR WebSockets**, **Angular**, **Bootstrap 5**, and **RxJS**.
+FlowBoard is a Trello-style team task manager built as a portfolio project:
+boards with role-based membership, drag-and-drop lists and cards, a live
+progress dashboard, board chat, and real-time updates for everyone viewing
+a board — powered by **ASP.NET Core 11 Web API**, **Entity Framework Core**,
+**PostgreSQL**, **JWT authentication**, **SignalR WebSockets**, **Angular 21**,
+**Bootstrap 5**, and **RxJS**.
+
+> **Live demo:** _not deployed yet — deployment is prepared and documented
+> below; see [Deployment](#deployment-vercel--external-backend)._
+> Local demo login: `demo@gmail.com` / `Password123!` (seeded automatically).
 
 ## Features
 
-- **Authentication:** JWT registration, login, and `/api/auth/me` with secure password hashing.
-- **Boards & Roles:** Create boards, invite members by email, and manage roles (Owner, Admin, Member, Viewer).
-- **Lists & Cards:** CRUD operations for lists and cards with decimal positioning for drag-and-drop.
-- **Card Details:** Descriptions, assignees, labels, due dates, priorities, and comments.
-- **Real-Time Collaboration:** Instant updates across clients via SignalR (`/hubs/board`) with group presence.
-- **Realtime Dashboard:** `/dashboard` tracks progress across all your boards — completion, overdue and due-soon tasks, per-board progress bars, tasks by status/priority, team workload, upcoming deadlines and recent activity. It refreshes live over SignalR whenever any member changes a board. A task counts as completed when it is in a Done/Complete/Finished list.
-- **Board Chat:** A friendly chat panel on every board with message bubbles, presence dots, typing indicators, unread badges and day grouping. Viewers can read but not post. Card comments use the same chat-style bubbles.
-- **Footer & Policy Pages:** A site footer on every page links to About (`/about`), Contact (`/contact`), Privacy Policy (`/privacy`), Terms of Service (`/terms`) and Cookie Policy (`/cookies`).
-- **Activity Log:** Board activity history in a slide-out panel.
-- **UI / UX:** Polished responsive Bootstrap 5 layout with loading, empty, and error states, toasts, and modals.
+- **Authentication** — JWT registration/login, `/api/auth/me`, hashed passwords.
+- **Boards & roles** — create boards, invite members by email, roles
+  Owner / Admin / Member / Viewer enforced server-side on every endpoint
+  and in the SignalR hub (viewers are read-only).
+- **Lists & cards** — drag-and-drop (Angular CDK) with decimal positions,
+  descriptions, assignees, labels, due dates with overdue/due-soon chips,
+  priorities, checklists, and chat-style comments.
+- **Realtime dashboard** (`/dashboard`) — completion donut, per-board
+  progress bars, tasks by status/priority, team workload, upcoming
+  deadlines, recent activity; refreshes live over SignalR. A task counts
+  as *completed* when it sits in a Done/Complete/Finished list (stated in
+  the UI).
+- **Board chat** — persisted messages with bubbles, presence dots, typing
+  indicators, unread badges, day grouping, Enter-to-send; viewers can
+  read but not post.
+- **Activity log** — per-board history in a slide-out panel.
+- **Footer & policy pages** — About (`/about`), Contact (`/contact`),
+  Privacy (`/privacy`), Terms (`/terms`), Cookies (`/cookies`), plus a
+  proper 404 page.
+- **UI/UX** — responsive Bootstrap layout (desktop → mobile), loading /
+  empty / error states, toasts, accessible labels and focus states.
 
-## Tech Stack
+## Tech stack & architecture
 
-- **Backend:** ASP.NET Core 11 Web API, EF Core, Npgsql (PostgreSQL), SignalR, JWT.
-- **Frontend:** Angular, Bootstrap 5, RxJS, Angular CDK Drag & Drop.
+| Layer | Technology |
+|---|---|
+| Frontend | Angular 21 (standalone, lazy routes), Bootstrap 5, RxJS, Angular CDK, `@microsoft/signalr` |
+| Backend | ASP.NET Core 11 Web API (single project), EF Core + Npgsql, SignalR, JWT bearer |
+| Database | PostgreSQL |
 
-## Getting Started
-
-### 1. Database Setup
-Ensure PostgreSQL is running locally and update the connection string in `backend/FlowBoard.Api/appsettings.json`:
-```json
-"ConnectionStrings": {
-  "DefaultConnection": "Host=localhost;Database=flowboard;Username=postgres;Password=postgres"
-},
-"Jwt": {
-  "Secret": "replace-with-a-long-random-secret-at-least-32-characters",
-  "Issuer": "FlowBoardApi",
-  "Audience": "FlowBoardClient"
-}
 ```
-`appsettings.json` is git-ignored; never commit real secrets.
+Browser (Angular SPA)
+  │  REST + JWT            ┌──────────────────────────────┐
+  ├───────────────────────▶│ ASP.NET Core API             │
+  │  SignalR (WebSocket)   │  Controllers · BoardHub      │
+  └───────────────────────▶│  EF Core ──▶ PostgreSQL      │
+                           └──────────────────────────────┘
+```
 
-### 2. Run Backend
+REST mutations save to the database first, then broadcast through SignalR
+(per-board groups `board-{id}`, plus a personal group per user for
+dashboard pings). DTOs are used throughout; entities are never exposed
+directly.
+
+## Getting started (local)
+
+Prerequisites: **.NET 11 SDK**, **Node 22**, **PostgreSQL** running locally.
+
+### 1. Configure the backend
+
+`appsettings.json` is git-ignored and does **not** exist in a fresh clone —
+create it from the example:
+
+```bash
+cp backend/FlowBoard.Api/appsettings.example.json backend/FlowBoard.Api/appsettings.json
+```
+
+Then edit it: set your PostgreSQL password and a JWT secret of at least
+32 characters. Never commit real secrets.
+
+### 2. Run the backend
+
 ```bash
 cd backend/FlowBoard.Api
 dotnet run
 ```
-The API listens on `http://localhost:5000` (Swagger at `/swagger` in Development). The frontend is configured to call this address, so keep the backend on port 5000.
 
-### 3. Run Frontend
+API on `http://localhost:5000` (Swagger at `/swagger` in Development,
+health probe at `/health`). The database and demo data are created/seeded
+on first start.
+
+### 3. Run the frontend
+
 ```bash
 cd frontend
-npm install
+npm ci
 npm start
 ```
-Open `http://localhost:4200` in your browser (the app also runs on `4201` when 4200 is taken; both origins are allowed by CORS). After logging in, open `/dashboard` for live progress or `/boards` for your boards.
 
-## Demo Credentials
+Open `http://localhost:4200` (4201 also works; both are CORS-allowed).
+Log in with the demo account above, then open `/dashboard` or `/boards`.
 
-- **Email:** `demo@gmail.com`
-- **Password:** `Password123!`
+The frontend API address lives in `frontend/src/environments/`:
+`environment.ts` (dev, `http://localhost:5000`) and
+`environment.prod.ts` (production placeholder — see Deployment).
+
+## Deployment (Vercel + external backend)
+
+**Honest architecture note:** Vercel hosts the Angular frontend only.
+ASP.NET Core + PostgreSQL + SignalR WebSockets cannot run on Vercel, so
+the backend needs its own host and the database a managed Postgres.
+Everything below is prepared in this repo; nothing is deployed yet.
+
+**Order of operations:**
+
+1. **Database** — create a Postgres instance (e.g. Neon, Supabase, or your
+   backend host's add-on). Keep its connection details.
+2. **Backend** — deploy `backend/FlowBoard.Api` to a host that runs .NET 11
+   or Docker (Render, Railway, Fly.io, Azure App Service…). A root
+   `Dockerfile` is provided (`docker build -t flowboard-api .` from the
+   repo root). Set these environment variables:
+
+   | Variable | Value |
+   |---|---|
+   | `ConnectionStrings__DefaultConnection` | `Host=<host>;Port=5432;Database=flowboard;Username=<user>;Password=<pw>;SSL Mode=Require` |
+   | _or_ `DATABASE_URL` | `postgres://user:password@host:5432/flowboard` (converted automatically) |
+   | `Jwt__Secret` | long random string, **≥ 32 characters** |
+   | `CORS_ALLOWED_ORIGINS` | `https://YOUR-APP.vercel.app,https://*.vercel.app` (second entry covers Vercel preview URLs) |
+   | `ASPNETCORE_ENVIRONMENT` | `Production` |
+   | `PORT` | usually injected by the host; honoured automatically |
+
+   Verify `https://<backend-host>/health` returns `{"status":"ok",…}`.
+3. **Frontend config** — set `apiBaseUrl` in
+   `frontend/src/environments/environment.prod.ts` to the backend URL
+   (e.g. `https://flowboard-api.onrender.com`, no trailing slash) and
+   commit. Vercel env vars are not injected into Angular bundles, so this
+   public URL is compiled in at build time.
+4. **Vercel** — import this repo, set **Root Directory** to `frontend`.
+   `frontend/vercel.json` already defines the Angular build
+   (`npm run build`), output (`dist/frontend/browser`), SPA rewrites for
+   deep links, and cache/security headers.
+5. **Smoke-test** — open the Vercel URL, log in with the demo account,
+   move a card, and confirm the dashboard updates live (proves REST +
+   CORS + SignalR `wss://` all work end-to-end).
+
+Notes: the demo and Sarah admin accounts are seeded on any fresh database
+with the public demo password — fine for a portfolio demo, change or
+remove them for anything real. Schema is created with `EnsureCreated`
+(no EF migrations yet), so schema changes on a deployed database are
+manual. JWTs are stored in `localStorage`.
+
+## Project layout
+
+```
+backend/FlowBoard.Api/   API: Controllers, Hubs, Services, Data, DTOs, Models
+frontend/src/app/        Angular: core (services/guards), features, shared
+frontend/src/environments/  dev/prod API base URLs
+docs/                    design notes and the UI audit report
+Dockerfile               backend container (build from repo root)
+```
+
+## License
+
+Portfolio/demo project by [ridwanmahir](https://github.com/ridwanmahir).
+Code is shared for portfolio review; no license is granted for reuse of
+the demo data.

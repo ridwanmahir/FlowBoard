@@ -32,17 +32,17 @@ import { Subscription } from 'rxjs';
     <div *ngIf="!loading && board" class="board-shell" [style.background]="'linear-gradient(160deg, ' + (board.backgroundColor || '#4f46e5') + ' 0%, rgba(2,6,23,.72) 130%)'">
       <!-- Navbar / Header -->
       <header class="board-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3 board-header-left">
           <a routerLink="/boards" class="btn btn-sm btn-glass" aria-label="Back to My Boards">&larr; My Boards</a>
           <a routerLink="/dashboard" class="btn btn-sm btn-ghost-light">Dashboard</a>
           <h1 class="h5 text-white fw-bold mb-0 text-truncate board-title" [title]="board.title">{{ board.title }}</h1>
           <span class="badge badge-glass">{{ board.lists.length }} {{ board.lists.length === 1 ? 'list' : 'lists' }}</span>
           <span *ngIf="!canEdit" class="badge bg-warning text-dark" title="You have view-only access to this board">View only</span>
         </div>
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
           <!-- Members avatars -->
           <div class="d-flex align-items-center">
-            <span *ngFor="let m of board!.members" class="avatar-wrap me-1">
+            <span *ngFor="let m of visibleMembers" class="avatar-wrap me-1">
               <span class="avatar" role="img"
                    [title]="m.fullName + ' — ' + roleName(m.role) + (isOnline(m.userId) ? ' · online now' : ' · offline')"
                    [attr.aria-label]="m.fullName + ', ' + roleName(m.role) + (isOnline(m.userId) ? ', online now' : ', offline')">
@@ -51,6 +51,7 @@ import { Subscription } from 'rxjs';
               </span>
               <span class="presence-dot" [class.online]="isOnline(m.userId)" aria-hidden="true"></span>
             </span>
+            <span *ngIf="hiddenMemberCount > 0" class="avatar avatar-more" [title]="hiddenMemberNames" [attr.aria-label]="hiddenMemberCount + ' more members: ' + hiddenMemberNames">+{{ hiddenMemberCount }}</span>
             <button *ngIf="canEdit" class="btn btn-sm btn-glass ms-2" data-bs-toggle="modal" data-bs-target="#inviteModal">+ Invite member</button>
           </div>
           <button class="btn btn-sm btn-glass position-relative" data-bs-toggle="offcanvas" data-bs-target="#chatOffcanvas"
@@ -97,9 +98,9 @@ import { Subscription } from 'rxjs';
                 }" [title]="'Priority: ' + getPriorityName(card.priority)">{{ getPriorityName(card.priority) }}</span>
               </div>
               <p *ngIf="card.description" class="text-muted small text-truncate mb-2">{{ card.description }}</p>
-              <div class="d-flex justify-content-between align-items-center mt-1">
-                <div class="d-flex gap-1">
-                  <span *ngFor="let lbl of card.labels" class="chip text-white" [style.background-color]="lbl.color">{{ lbl.name }}</span>
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mt-1">
+                <div class="d-flex flex-wrap gap-1">
+                  <span *ngFor="let lbl of card.labels" class="chip chip-label text-white" [style.background-color]="lbl.color" [title]="lbl.name">{{ lbl.name }}</span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
                   <span *ngIf="card.checklistTotalCount > 0" class="chip chip-due" title="Checklist progress">☑ {{ card.checklistCompletedCount }}/{{ card.checklistTotalCount }}</span>
@@ -157,7 +158,7 @@ import { Subscription } from 'rxjs';
 
     <!-- Card Detail Modal -->
     <div class="modal fade" id="cardDetailModal" tabindex="-1" *ngIf="selectedCard">
-      <div class="modal-dialog modal-lg">
+      <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
             <div class="flex-grow-1 me-3">
@@ -370,9 +371,9 @@ import { Subscription } from 'rxjs';
     </div>
 
     <!-- Activity Offcanvas -->
-    <div class="offcanvas offcanvas-end" tabindex="-1" id="activityOffcanvas">
+    <div class="offcanvas offcanvas-end activity-offcanvas" tabindex="-1" id="activityOffcanvas" aria-labelledby="activityTitle">
       <div class="offcanvas-header">
-        <h2 class="offcanvas-title h5 fw-bold">Board activity</h2>
+        <h2 class="offcanvas-title h5 fw-bold" id="activityTitle">Board activity</h2>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
       </div>
       <div class="offcanvas-body">
@@ -498,6 +499,13 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
       this.signalRService.stopConnection(this.boardId);
     }
     this.subs.unsubscribe();
+  }
+
+  /** Header shows at most 5 avatars; the rest collapse into a +N chip. */
+  get visibleMembers() { return (this.board?.members ?? []).slice(0, 5); }
+  get hiddenMemberCount(): number { return Math.max(0, (this.board?.members.length ?? 0) - 5); }
+  get hiddenMemberNames(): string {
+    return (this.board?.members ?? []).slice(5).map(m => m.fullName).join(', ');
   }
 
   get canEdit(): boolean {
@@ -663,7 +671,7 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
       this.showToast('error', err.status === 403
         ? 'You do not have permission to ' + action + ' on this board.'
         : err.status === 0
-          ? 'Cannot reach the FlowBoard server (port 5000).'
+          ? 'Cannot reach the FlowBoard server. Check your connection and that the backend is running.'
           : (err.error?.message || 'Could not ' + action + '. Please try again.'));
       this.loadBoard();
     };
@@ -684,7 +692,7 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
         this.loadError = err.status === 403
           ? 'You are not a member of this board, so it cannot be opened.'
           : err.status === 0
-            ? 'Cannot reach the FlowBoard server. Make sure the backend is running on port 5000.'
+            ? 'Cannot reach the FlowBoard server. Check your connection and that the backend is running, then retry.'
             : 'This board could not be loaded. It may have been deleted.';
       }
     });

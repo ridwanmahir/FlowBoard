@@ -16,7 +16,15 @@ dist/
 .eslintcache
 
 # Environment & Secrets
-appsettings.Development.json
 appsettings.json
+appsettings.*.json
+!appsettings.example.json
 .env
+.env.*
+!.env.example
+.vercel/
+*.pfx
+*.key
+.DS_Store
+coverage/
 *.log

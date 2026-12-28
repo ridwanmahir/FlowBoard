@@ -23,7 +23,7 @@ import { initials, relativeTime } from '../../shared/format';
           <div class="d-flex align-items-center gap-2">
             <a routerLink="/dashboard" class="btn btn-glass btn-sm" aria-current="page">Dashboard</a>
             <a routerLink="/boards" class="btn btn-ghost-light btn-sm">My Boards</a>
-            <span class="small d-none d-md-inline ms-2">Signed in as <strong>{{ authService.currentUser()?.fullName }}</strong></span>
+            <span class="small d-none d-md-inline ms-2">Signed in as <strong class="signed-in-name" [title]="authService.currentUser()?.fullName">{{ authService.currentUser()?.fullName }}</strong></span>
             <button class="btn btn-ghost-light btn-sm" (click)="logout()">Log out</button>
           </div>
         </div>
@@ -78,6 +78,7 @@ import { initials, relativeTime } from '../../shared/format';
             </div>
             <div class="col-12 col-lg-2">
               <div class="stat-card stat-donut">
+                <div class="donut-wrap">
                 <svg viewBox="0 0 80 80" class="donut" role="img"
                      [attr.aria-label]="'Overall completion ' + data.completionPercent + ' percent'">
                   <circle cx="40" cy="40" r="34" class="donut-track"></circle>
@@ -85,6 +86,7 @@ import { initials, relativeTime } from '../../shared/format';
                           [style.stroke-dasharray]="donutDash"></circle>
                 </svg>
                 <div class="donut-center">{{ data.completionPercent }}%</div>
+                </div>
                 <div class="stat-label">Completed</div>
               </div>
             </div>
@@ -264,7 +266,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       error: (err) => {
         this.loading = false;
         this.errorMessage = err.status === 0
-          ? 'Cannot reach the FlowBoard server. Make sure the backend is running on port 5000.'
+          ? 'Cannot reach the FlowBoard server. Check your connection and that the backend is running, then retry.'
           : 'Your dashboard could not be loaded. Please try again.';
       }
     });

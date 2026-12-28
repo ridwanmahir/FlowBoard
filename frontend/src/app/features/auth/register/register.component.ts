@@ -65,7 +65,7 @@ export class RegisterComponent {
       error: (err) => {
         this.loading = false;
         this.errorMessage = err.status === 0
-          ? 'Cannot reach the FlowBoard server. Make sure the backend is running on port 5000, then try again.'
+          ? 'Cannot reach the FlowBoard server. Check your connection and that the backend is running, then try again.'
           : (err.error?.message || 'Registration failed. That email may already be registered — try logging in instead.');
       }
     });

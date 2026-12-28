@@ -90,7 +90,7 @@ namespace FlowBoard.Api.Services
         private string GenerateJwtToken(User user)
         {
             var jwtSettings = _configuration.GetSection("Jwt");
-            var secretKey = jwtSettings["Secret"] ?? throw new InvalidOperationException("Jwt:Secret is not configured. Set it in appsettings.json (see README).");
+            var secretKey = jwtSettings["Secret"] ?? throw new InvalidOperationException("Jwt:Secret is not configured (appsettings.json locally, Jwt__Secret on a host; see README).");
             var key = Encoding.UTF8.GetBytes(secretKey);
 
             var claims = new[]

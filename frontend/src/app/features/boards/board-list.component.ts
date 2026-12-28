@@ -19,7 +19,7 @@ import { Board } from '../../core/models/models';
           <div class="d-flex align-items-center gap-2">
             <a routerLink="/dashboard" class="btn btn-ghost-light btn-sm">Dashboard</a>
             <a routerLink="/boards" class="btn btn-glass btn-sm" aria-current="page">My Boards</a>
-            <span class="small d-none d-md-inline ms-2">Signed in as <strong>{{ authService.currentUser()?.fullName }}</strong></span>
+            <span class="small d-none d-md-inline ms-2">Signed in as <strong class="signed-in-name" [title]="authService.currentUser()?.fullName">{{ authService.currentUser()?.fullName }}</strong></span>
             <button class="btn btn-ghost-light btn-sm" (click)="logout()">Log out</button>
           </div>
         </div>
@@ -86,7 +86,7 @@ import { Board } from '../../core/models/models';
     </main>
 
     <div class="modal fade" id="createBoardModal" tabindex="-1" aria-labelledby="createBoardTitle" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
             <h2 class="modal-title h5 fw-bold" id="createBoardTitle">Create a new board</h2>
@@ -106,7 +106,7 @@ import { Board } from '../../core/models/models';
             </div>
             <div>
               <span class="form-label fw-semibold d-block" id="board-color-label">Board colour</span>
-              <div class="d-flex gap-2" role="group" aria-labelledby="board-color-label">
+              <div class="d-flex flex-wrap gap-2" role="group" aria-labelledby="board-color-label">
                 <button type="button" *ngFor="let color of colors" class="color-swatch"
                         [style.background-color]="color" [attr.aria-pressed]="newBoardColor === color"
                         [attr.aria-label]="'Use board colour ' + color" [title]="color"
@@ -156,7 +156,7 @@ export class BoardListComponent implements OnInit {
       error: (err) => {
         this.loading = false;
         this.errorMessage = err.status === 0
-          ? 'Cannot reach the FlowBoard server. Make sure the backend is running on port 5000.'
+          ? 'Cannot reach the FlowBoard server. Check your connection and that the backend is running, then retry.'
           : 'Your boards could not be loaded. Please try again.';
       }
     });
@@ -178,7 +178,7 @@ export class BoardListComponent implements OnInit {
       error: (err) => {
         this.creating = false;
         this.createError = err.status === 0
-          ? 'Cannot reach the FlowBoard server. Make sure the backend is running on port 5000.'
+          ? 'Cannot reach the FlowBoard server. Check your connection and that the backend is running, then retry.'
           : (err.error?.message || 'The board could not be created. Please try again.');
       }
     });

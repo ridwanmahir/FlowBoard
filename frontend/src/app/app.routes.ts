@@ -20,5 +20,5 @@ export const routes: Routes = [
   info('terms', 'Terms of Service · FlowBoard'),
   info('cookies', 'Cookie Policy · FlowBoard'),
   { path: '', redirectTo: 'boards', pathMatch: 'full' },
-  { path: '**', redirectTo: 'boards' }
+  { path: '**', title: 'Page not found · FlowBoard', loadComponent: () => import('./features/not-found/not-found.component').then(m => m.NotFoundComponent) }
 ];

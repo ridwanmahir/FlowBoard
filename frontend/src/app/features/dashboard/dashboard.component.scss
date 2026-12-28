@@ -28,7 +28,8 @@
 .donut circle { fill: none; stroke-width: 10; }
 .donut-track { stroke: #e6ebf2; }
 .donut-value { stroke: var(--fb-brand); stroke-linecap: round; transition: stroke-dasharray .6s ease; }
-.donut-center { margin-top: -58px; height: 34px; font-size: 1.3rem; font-weight: 800; }
+.donut-wrap { position: relative; width: 84px; height: 84px; }
+.donut-center { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: 800; }
 .dash-panel {
   background: #fff; border: 1px solid #e6ebf2; border-radius: 16px;
   box-shadow: 0 4px 16px rgba(23,35,59,.06); padding: 1.3rem 1.4rem;
@@ -49,7 +50,7 @@
   transition: width .6s ease;
 }
 .bar-row { display: flex; align-items: center; gap: .7rem; margin-bottom: .55rem; }
-.bar-label { width: 92px; flex: none; font-weight: 700; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-label { width: 118px; flex: none; font-weight: 700; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bar-track { flex: 1; height: 14px; background: #e9eef6; border-radius: 999px; overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 999px; transition: width .6s ease; min-width: 0; }
 .bar-status { background: linear-gradient(90deg, #6366f1, #0891b2); }
@@ -66,3 +67,11 @@
 .dash-list li:last-child { border-bottom: 0; padding-bottom: 0; }
 .dash-list li:first-child { padding-top: 0; }
 
+
+.board-progress-title { min-width: 0; overflow-wrap: anywhere; }
+.dash-list li { flex-wrap: wrap; }
+@media (max-width: 575.98px) {
+  .bar-label { width: 84px; font-size: .8rem; }
+  .dash-panel { padding: 1rem; }
+  .stat-value { font-size: 1.6rem; }
+}

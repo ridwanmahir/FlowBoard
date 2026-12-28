@@ -3,6 +3,7 @@ import * as signalR from '@microsoft/signalr';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { AuthService } from './auth.service';
 import { BoardMessage, Comment } from '../models/models';
+import { environment } from '../../../environments/environment';
 
 export interface ChatTypingEvent {
   boardId: string;
@@ -57,7 +58,7 @@ export class SignalRService {
     }
     this.connectionToken = token;
     const connection = new signalR.HubConnectionBuilder()
-      .withUrl('http://localhost:5000/hubs/board', { accessTokenFactory: () => token })
+      .withUrl(`${environment.apiBaseUrl}/hubs/board`, { accessTokenFactory: () => token })
       .withAutomaticReconnect()
       .build();
     this.hubConnection = connection;

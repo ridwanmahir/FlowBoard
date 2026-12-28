@@ -70,7 +70,7 @@ export class LoginComponent {
       error: (err) => {
         this.loading = false;
         this.errorMessage = err.status === 0
-          ? 'Cannot reach the FlowBoard server. Make sure the backend is running on port 5000, then try again.'
+          ? 'Cannot reach the FlowBoard server. Check your connection and that the backend is running, then try again.'
           : (err.error?.message || 'Login failed. Check your email and password, then try again.');
       }
     });
