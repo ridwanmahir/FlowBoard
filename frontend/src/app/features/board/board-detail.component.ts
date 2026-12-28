@@ -849,11 +849,14 @@ export class BoardDetailComponent implements OnInit, OnDestroy {
     });
     loadBootstrap().then(() => {
       this.bootstrapReady = true;
-      const modalEl = document.getElementById('cardDetailModal');
-      if (modalEl) {
-        // @ts-ignore - Bootstrap JS bundle loaded lazily above
-        bootstrap.Modal.getOrCreateInstance(modalEl).show();
-      }
+      // Wait a tick so *ngIf renders the modal element before Bootstrap shows it.
+      setTimeout(() => {
+        const modalEl = document.getElementById('cardDetailModal');
+        if (modalEl) {
+          // @ts-ignore - Bootstrap JS bundle loaded lazily above
+          bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+      });
     }).catch(() => this.showToast('error', 'The card panel could not load. Refresh the page to try again.'));
   }
 
