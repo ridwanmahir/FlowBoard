@@ -113,7 +113,14 @@ Everything below is prepared in this repo; nothing is deployed yet.
 2. **Backend** — deploy `backend/FlowBoard.Api` to a host that runs .NET 11
    or Docker (Render, Railway, Fly.io, Azure App Service…). A root
    `Dockerfile` is provided (`docker build -t flowboard-api .` from the
-   repo root). Set these environment variables:
+   repo root; the `dotnet/sdk:11.0` and `dotnet/aspnet:11.0` images exist
+   on Microsoft Container Registry). On **Render**, use **New → Blueprint**
+   and select this repo: the root `render.yaml` provisions a free Docker
+   web service plus a free Postgres database and wires `DATABASE_URL`,
+   a generated `Jwt__Secret`, and CORS for `*.vercel.app` automatically.
+   (Free tier: the service sleeps when idle, so the first request after a
+   break takes ~30–60s, and the free database expires after ~30 days.)
+   On other hosts, set these environment variables:
 
    | Variable | Value |
    |---|---|
