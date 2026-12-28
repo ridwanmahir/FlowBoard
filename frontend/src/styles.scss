@@ -79,7 +79,7 @@ a { color: var(--fb-brand); }
 }
 .btn-ghost-light:hover, .btn-ghost-light:focus-visible { background: rgba(255, 255, 255, .30) !important; color: #fff !important; }
 .badge-glass { background: rgba(255, 255, 255, .92) !important; color: #1e293b !important; font-weight: 700; }
-.board-shell { flex: 1; min-height: 0; height: auto; }
+.board-shell { flex: none; height: 100dvh; min-height: 620px; }
 
 /* Footer */
 .fb-footer {
